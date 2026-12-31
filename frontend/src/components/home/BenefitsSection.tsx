@@ -12,7 +12,7 @@ const BENEFITS = [
   {
     icon: Truck,
     title: 'Fast Delivery',
-    description: 'Reliable delivery across India.'
+    description: 'Reliable delivery within 20-25 km of our store.'
   },
   {
     icon: RefreshCcw,

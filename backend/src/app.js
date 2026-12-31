@@ -23,6 +23,16 @@ app.get('/api', (req, res) => {
   res.json({ message: 'API is running...' });
 });
 
+// Health check endpoint (placed before rate limiter for uptime monitors)
+app.get('/api/hello', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    message: 'Hello! API is healthy.',
+    timestamp: new Date().toISOString(),
+    uptime: Math.floor(process.uptime())
+  });
+});
+
 // Rate limiters
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
