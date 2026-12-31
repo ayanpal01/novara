@@ -17,6 +17,7 @@ const orderSchema = new mongoose.Schema({
     color: { type: String }, // Legacy compatibility
     qty: { type: Number, required: true, min: 1 },
     price: { type: Number, required: true },
+    compareAtPrice: { type: Number },
     subtotal: { type: Number, required: true }
   }],
   
@@ -39,20 +40,18 @@ const orderSchema = new mongoose.Schema({
   
   deliveryDistance: { type: Number },
   
-  paymentMethod: { type: String, enum: ['Razorpay', 'COD', 'razorpay', 'cod'], default: 'Razorpay' },
-  
-  paymentResult: {
-    razorpay_order_id: { type: String },
-    razorpay_payment_id: { type: String },
-    razorpay_signature: { type: String },
-    status: { type: String, enum: ['created', 'pending', 'paid', 'failed', 'refunded', 'success'], default: 'pending' },
-    id: String, // legacy mapping
-    email_address: String
+  paymentMethod: { type: String, enum: ['COD'], default: 'COD' },
+
+  emailNotification: {
+    status: { type: String, enum: ['pending', 'sent', 'failed'], default: 'pending' },
+    attemptedAt: { type: Date },
+    message: { type: String, default: '' }
   },
   
   // Legacy pricing fields for backward compatibility
   itemsPrice: { type: Number, default: 0.0 },
   shippingPrice: { type: Number, default: 0.0 },
+  deliveryPrice: { type: Number, default: 10.0 },
   taxPrice: { type: Number, default: 0.0 },
   discountPrice: { type: Number, default: 0.0 },
   totalPrice: { type: Number, default: 0.0 },
@@ -62,6 +61,7 @@ const orderSchema = new mongoose.Schema({
     subtotal: { type: Number, required: true, default: 0 },
     discount: { type: Number, default: 0 },
     shipping: { type: Number, default: 0 },
+    delivery: { type: Number, default: 10 },
     tax: { type: Number, default: 0 },
     total: { type: Number, required: true, default: 0 }
   },

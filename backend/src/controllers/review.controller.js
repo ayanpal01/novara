@@ -88,7 +88,7 @@ exports.deleteReview = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized' });
     }
 
-    await review.remove(); // triggers post remove hook for aggregate calculation
+    await review.deleteOne(); // triggers post deleteOne hook or recalculate below
     res.json({ message: 'Review deleted' });
   } catch (error) {
     res.status(500).json({ message: error.message });

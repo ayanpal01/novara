@@ -13,7 +13,7 @@ export default function FeaturedCollection() {
           whileInView={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.8, ease: "easeOut" }}
           viewport={{ once: true, margin: "-100px" }}
-          className="relative aspect-[4/5] rounded-2xl overflow-hidden bg-muted order-2 lg:order-1"
+          className="relative order-2 aspect-[4/5] overflow-hidden bg-muted lg:order-1"
         >
           <img 
             src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?q=80&w=2070&auto=format&fit=crop" 
@@ -37,7 +37,7 @@ export default function FeaturedCollection() {
           </p>
           
           <Link 
-            href="/collections/essentials" 
+            href="/shop"
             className="group inline-flex items-center gap-3 text-sm font-bold uppercase tracking-widest text-foreground hover:text-muted-foreground transition-colors border-b-2 border-foreground pb-2 hover:border-muted-foreground"
           >
             Explore Collection <ArrowRight size={16} className="group-hover:translate-x-1 transition-transform" />

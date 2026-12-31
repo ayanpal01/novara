@@ -1,6 +1,7 @@
 'use client';
 
 import { Award, Truck, RefreshCcw, ShieldCheck } from 'lucide-react';
+import { motion } from 'motion/react';
 
 const BENEFITS = [
   {
@@ -27,18 +28,18 @@ const BENEFITS = [
 
 export default function BenefitsSection() {
   return (
-    <section className="py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-muted/50">
+    <section className="mx-auto max-w-7xl border-t border-border px-4 py-20 sm:px-6 lg:px-8">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12">
         {BENEFITS.map((benefit, i) => {
           const Icon = benefit.icon;
           return (
-            <div key={i} className="flex flex-col items-center text-center group">
-              <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-6 group-hover:bg-foreground group-hover:text-background transition-colors duration-300">
+            <motion.div key={i} initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.45, delay: i * 0.08 }} className="group flex flex-col items-start border-l border-border pl-5 text-left">
+              <div className="mb-5 grid h-11 w-11 place-items-center bg-accent text-accent-foreground transition-colors duration-300 group-hover:bg-primary group-hover:text-primary-foreground">
                 <Icon size={24} strokeWidth={1.5} />
               </div>
               <h4 className="text-lg font-bold mb-2 tracking-tight">{benefit.title}</h4>
               <p className="text-muted-foreground text-sm leading-relaxed">{benefit.description}</p>
-            </div>
+            </motion.div>
           );
         })}
       </div>

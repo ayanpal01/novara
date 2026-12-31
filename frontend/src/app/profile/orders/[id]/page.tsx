@@ -186,23 +186,23 @@ export default function OrderDetailsPage() {
             </div>
             <div className="p-6 space-y-4 text-sm">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Subtotal</span>
+                <span className="text-muted-foreground">Price</span>
                 <span>₹{(order.pricing?.subtotal || order.itemsPrice || 0).toFixed(2)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Shipping</span>
                 <span>₹{(order.pricing?.shipping || order.shippingPrice || 0).toFixed(2)}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Tax</span>
-                <span>₹{(order.pricing?.tax || order.taxPrice || 0).toFixed(2)}</span>
-              </div>
               {((order.pricing?.discount || order.discountPrice) > 0) && (
                 <div className="flex justify-between text-emerald-600">
-                  <span>Discount</span>
+                  <span>Discount ({Math.round(((order.pricing?.discount || order.discountPrice) / (order.pricing?.subtotal || order.itemsPrice || 1)) * 100)}%)</span>
                   <span>-₹{(order.pricing?.discount || order.discountPrice).toFixed(2)}</span>
                 </div>
               )}
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Delivery</span>
+                <span>₹{(order.pricing?.delivery ?? order.deliveryPrice ?? 10).toFixed(2)}</span>
+              </div>
               <div className="pt-4 border-t flex justify-between items-center font-bold text-lg">
                 <span>Total</span>
                 <span>₹{(order.pricing?.total || order.totalPrice || 0).toFixed(2)}</span>
@@ -231,7 +231,7 @@ export default function OrderDetailsPage() {
             <div className="p-6 text-sm">
               <p className="flex items-center gap-2">
                 <span className="font-medium">Method:</span> 
-                {order.paymentMethod === 'Razorpay' ? 'Paid Securely via Razorpay' : order.paymentMethod}
+                {order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Online payment'}
               </p>
               <p className="flex items-center gap-2 mt-2">
                 <span className="font-medium">Status:</span> 
@@ -239,11 +239,6 @@ export default function OrderDetailsPage() {
                   {order.isPaid ? 'Paid' : 'Pending'}
                 </span>
               </p>
-              {order.paymentResult?.razorpay_payment_id && (
-                <p className="text-xs text-muted-foreground mt-4 break-all">
-                  Txn ID: {order.paymentResult.razorpay_payment_id}
-                </p>
-              )}
             </div>
           </div>
           

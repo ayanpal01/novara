@@ -40,9 +40,9 @@ export default function CartSheet() {
           ) : (
             <div className="space-y-6">
               {cartItems.map((item) => (
-                <div key={`${item._id}-${item.size}-${item.color}`} className="flex gap-4 border-b pb-6 last:border-0">
-                  <div className="w-24 h-32 bg-muted rounded-md overflow-hidden shrink-0">
-                    <img src={item.image} alt={item.name} className="w-full h-full object-cover" />
+                <div key={`${item._id}-${item.variant?._id || `${item.size}-${item.color}`}`} className="flex gap-4 border-b pb-6 last:border-0">
+                  <div className="w-24 h-32 bg-[#eae6da] overflow-hidden shrink-0">
+                    <img src={item.image} alt={item.name} className="w-full h-full object-cover object-top" />
                   </div>
                   
                   <div className="flex-1 flex flex-col justify-between">
@@ -51,28 +51,29 @@ export default function CartSheet() {
                         <Link 
                           href={`/product/${item.slug}`} 
                           onClick={() => setIsOpen(false)}
-                          className="font-semibold text-lg hover:underline line-clamp-1"
+                          className="font-semibold text-base hover:underline line-clamp-1"
                         >
                           {item.name}
                         </Link>
                         <button 
-                          onClick={() => removeItem(item._id, item.size, item.color)}
+                          onClick={() => removeItem(item._id, item.variant?._id, item.size, item.color)}
                           className="text-muted-foreground hover:text-destructive transition-colors ml-4"
+                          aria-label={`Remove ${item.name}`}
                         >
-                          <Trash2 size={18} />
+                          <Trash2 size={16} />
                         </button>
                       </div>
-                      <div className="text-sm text-muted-foreground mt-1 space-y-1">
-                        <p>Size: {item.size}</p>
-                        {item.color && <p>Color: {item.color}</p>}
-                        <p className="font-semibold text-foreground">₹{item.price.toFixed(2)}</p>
+                      <div className="text-xs text-muted-foreground mt-1 space-y-1">
+                        {item.size && <p className="uppercase">Size: {item.size}</p>}
+                        {item.color && <p className="capitalize">Color: {item.color}</p>}
+                        <p className="font-semibold text-sm text-foreground">₹{item.price.toLocaleString('en-IN')}</p>
                       </div>
                     </div>
 
-                    <div className="flex items-center border rounded-md w-28 h-9 mt-4">
+                    <div className="flex items-center border w-28 h-9 mt-4">
                       <button 
                         className="flex-1 h-full flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-50"
-                        onClick={() => updateQuantity(item._id, item.size, item.qty - 1, item.color)}
+                        onClick={() => updateQuantity(item._id, item.qty - 1, item.variant?._id, item.size, item.color)}
                         disabled={item.qty <= 1}
                       >
                         <Minus size={14} />
@@ -80,7 +81,7 @@ export default function CartSheet() {
                       <span className="flex-1 text-center font-medium text-sm">{item.qty}</span>
                       <button 
                         className="flex-1 h-full flex items-center justify-center hover:bg-muted transition-colors disabled:opacity-50"
-                        onClick={() => updateQuantity(item._id, item.size, item.qty + 1, item.color)}
+                        onClick={() => updateQuantity(item._id, item.qty + 1, item.variant?._id, item.size, item.color)}
                         disabled={item.qty >= item.stock}
                       >
                         <Plus size={14} />
@@ -100,7 +101,7 @@ export default function CartSheet() {
               <span className="text-lg font-medium">Subtotal</span>
               <span className="text-2xl font-bold">₹{total.toFixed(2)}</span>
             </div>
-            <p className="text-sm text-muted-foreground mb-6">Shipping and taxes calculated at checkout.</p>
+            <p className="text-sm text-muted-foreground mb-6">Shipping and delivery calculated at checkout.</p>
             <div className="flex flex-col gap-3">
               <Link href="/checkout" onClick={() => setIsOpen(false)}>
                 <Button size="lg" className="w-full text-lg h-14">Checkout</Button>

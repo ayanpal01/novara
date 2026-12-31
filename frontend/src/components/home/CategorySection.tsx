@@ -14,19 +14,20 @@ const CATEGORIES = [
 export default function CategorySection() {
   return (
     <section className="py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-      <div className="flex flex-col items-center mb-16 text-center">
-        <h2 className="text-3xl md:text-4xl font-black uppercase tracking-tighter mb-4">Shop by Category</h2>
-        <p className="text-muted-foreground max-w-2xl text-lg">Find your next statement piece.</p>
-      </div>
+      <motion.div initial={{ opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-80px' }} transition={{ duration: 0.65 }} className="mb-12 flex flex-col items-start text-left md:mb-16">
+        <p className="mb-3 text-[0.65rem] font-semibold uppercase tracking-[0.19em] text-primary">Find your fit</p>
+        <h2 className="mb-3 font-serif text-4xl leading-none sm:text-5xl">A little bit of everything.</h2>
+        <p className="max-w-2xl text-muted-foreground">Find your next favorite, one easy piece at a time.</p>
+      </motion.div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 md:auto-rows-[250px] gap-4 sm:gap-6">
         {CATEGORIES.map((cat, i) => (
           <Link 
             key={cat.title} 
             href={cat.link}
-            className={`group relative overflow-hidden rounded-xl bg-muted block ${cat.span}`}
+            className={`group relative block overflow-hidden bg-muted ${cat.span}`}
           >
-            <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors duration-500 z-10" />
+            <motion.div initial={{ opacity: 0, y: 26 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-50px' }} transition={{ duration: 0.6, delay: i * 0.08 }} className="absolute inset-0 z-10 bg-gradient-to-t from-[#173c31]/75 via-[#173c31]/10 to-transparent transition-colors duration-500 group-hover:from-[#173c31]/90" />
             <motion.img 
               initial={{ scale: 1 }}
               whileHover={{ scale: 1.05 }}
@@ -36,7 +37,7 @@ export default function CategorySection() {
               className="absolute inset-0 w-full h-full object-cover"
             />
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center p-6">
-              <h3 className="text-3xl sm:text-4xl font-black text-white uppercase tracking-tighter">{cat.title}</h3>
+              <h3 className="font-serif text-3xl text-white sm:text-4xl">{cat.title}</h3>
               <div className="mt-4 opacity-0 -translate-y-4 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300">
                 <span className="text-white text-sm font-semibold tracking-widest uppercase border-b border-white pb-1">
                   Explore →

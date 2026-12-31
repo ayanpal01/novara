@@ -6,9 +6,34 @@ import api from '@/lib/axios';
 import { Button } from '@/components/ui/button';
 import { toast } from 'react-hot-toast';
 
+interface HomepageRow {
+  title: string;
+  terms: string[];
+  enabled: boolean;
+}
+
+interface StoreSettings {
+  storeName?: string;
+  storeEmail?: string;
+  storePhone?: string;
+  currency?: string;
+  homepageEyebrow?: string;
+  homepageTitle?: string;
+  homepageDescription?: string;
+  homepageRows?: HomepageRow[];
+  shopLatitude?: number;
+  shopLongitude?: number;
+  maxDeliveryDistance?: number;
+  maxDeliveryDays?: number;
+  shippingFee?: number;
+  deliveryFee?: number;
+  freeShippingThreshold?: number;
+  [key: string]: string | number | boolean | HomepageRow[] | undefined;
+}
+
 export default function AdminSettingsPage() {
   const { getToken } = useAuth();
-  const [settings, setSettings] = useState<any>(null);
+  const [settings, setSettings] = useState<StoreSettings | null>(null);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -20,7 +45,7 @@ export default function AdminSettingsPage() {
           headers: { Authorization: `Bearer ${token}` }
         });
         setSettings(data);
-      } catch (error) {
+      } catch {
         toast.error('Failed to load settings');
       } finally {
         setLoading(false);
@@ -34,6 +59,14 @@ export default function AdminSettingsPage() {
     setSettings({ ...settings, [e.target.name]: value });
   };
 
+  const handleRowsChange = (value: string) => {
+    const homepageRows = value.split('\n').map((line: string) => {
+      const [title, terms = ''] = line.split('|');
+      return { title: title.trim(), terms: terms.split(',').map((term: string) => term.trim()).filter(Boolean), enabled: true };
+    }).filter((row) => row.title);
+    setSettings({ ...settings, homepageRows });
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -43,8 +76,8 @@ export default function AdminSettingsPage() {
         headers: { Authorization: `Bearer ${token}` }
       });
       toast.success('Settings updated successfully');
-    } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to update settings');
+    } catch {
+      toast.error('Failed to update settings');
     } finally {
       setSaving(false);
     }
@@ -60,6 +93,32 @@ export default function AdminSettingsPage() {
       </div>
 
       <form onSubmit={handleSave} className="space-y-8">
+
+        <div className="space-y-6 rounded-xl border bg-white p-6 shadow-sm">
+          <div>
+            <h2 className="mb-1 text-lg font-semibold">Homepage Showroom</h2>
+            <p className="text-sm text-muted-foreground">Edit the copy and product rail labels shown on the landing page.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Eyebrow</label>
+              <input name="homepageEyebrow" value={settings?.homepageEyebrow || ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Headline</label>
+              <input name="homepageTitle" value={settings?.homepageTitle || ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Description</label>
+              <textarea name="homepageDescription" value={settings?.homepageDescription || ''} onChange={(e) => setSettings({ ...settings, homepageDescription: e.target.value })} rows={3} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-primary" />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-muted-foreground">Product rails</label>
+              <textarea value={(settings?.homepageRows || []).map((row: { title: string; terms?: string[] }) => `${row.title}|${(row.terms || []).join(', ')}`).join('\n')} onChange={(e) => handleRowsChange(e.target.value)} rows={5} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-primary" />
+              <p className="mt-2 text-xs text-muted-foreground">One row per line: label|matching product words. Product names and categories decide where they&apos;ll appear.</p>
+            </div>
+          </div>
+        </div>
         
         {/* General Store Details */}
         <div className="bg-white p-6 border rounded-xl shadow-sm">
@@ -90,11 +149,21 @@ export default function AdminSettingsPage() {
           <div className="bg-primary/5 p-4 rounded-lg mb-6 border border-primary/20">
             <h4 className="font-semibold text-primary mb-1">Geographic Delivery Rules</h4>
             <p className="text-sm text-primary/80">
-              Orders will be strictly blocked if the customer's distance from the Shop Coordinates exceeds the Maximum Delivery Distance using the Haversine formula.
+              Customers outside the configured range are asked to visit the shop.
             </p>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Shipping Cost (₹)</label>
+              <input type="number" min="0" step="0.01" name="shippingFee" value={settings?.shippingFee ?? ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-black transition-all" />
+              <p className="mt-1 text-xs text-muted-foreground">Applied to every order.</p>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Delivery Cost (₹)</label>
+              <input type="number" min="0" step="0.01" name="deliveryFee" value={settings?.deliveryFee ?? ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-black transition-all" />
+              <p className="mt-1 text-xs text-muted-foreground">Added to every delivered order.</p>
+            </div>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Shop Latitude (Store Location)</label>
               <input type="number" step="any" name="shopLatitude" value={settings?.shopLatitude || ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-black transition-all" />
@@ -105,7 +174,7 @@ export default function AdminSettingsPage() {
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Max Delivery Distance (KM)</label>
-              <input type="number" name="maxDeliveryDistance" value={settings?.maxDeliveryDistance || ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-black transition-all" />
+              <input type="number" min="0" max="20000" step="0.1" name="maxDeliveryDistance" value={settings?.maxDeliveryDistance ?? ''} onChange={handleChange} className="w-full rounded-md border bg-muted/20 px-3 py-2 text-sm outline-none focus:border-black transition-all" />
             </div>
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">Max Delivery Time (Days)</label>

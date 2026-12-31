@@ -233,9 +233,8 @@ const seedData = async () => {
         state: 'NY',
         pincode: '10001'
       },
-      paymentMethod: 'Razorpay',
-      isPaid: true,
-      paidAt: new Date(),
+      paymentMethod: 'COD',
+      isPaid: false,
       itemsPrice: (createdProducts[0].price * 2) + createdProducts[6].price,
       shippingPrice: 0,
       taxPrice: 20.00,

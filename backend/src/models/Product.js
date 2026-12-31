@@ -78,14 +78,16 @@ productSchema.pre('save', function() {
       return total;
     }, 0);
 
-    // Backward compat mapping for Storefront (which expects sizes array)
+    // Backward compat mapping for Storefront (which expects sizes and colors arrays)
+    const colorSet = new Set();
     const legacySizes = this.variants.map(v => {
       let size = '';
       let color = '';
       if (v.attributes) {
         // Map allows .get()
         size = v.attributes.get('Size') || v.attributes.get('size') || v.attributes.get('SIZE') || '';
-        color = v.attributes.get('Color') || v.attributes.get('color') || v.attributes.get('COLOR') || '';
+        color = v.attributes.get('Color') || v.attributes.get('color') || v.attributes.get('Colour') || v.attributes.get('colour') || v.attributes.get('COLOR') || '';
+        if (color) colorSet.add(color);
       }
       return {
         size,
@@ -94,6 +96,9 @@ productSchema.pre('save', function() {
       };
     });
     this.sizes = legacySizes;
+    if (colorSet.size > 0 && (!this.colors || this.colors.length === 0)) {
+      this.colors = Array.from(colorSet);
+    }
   }
 });
 

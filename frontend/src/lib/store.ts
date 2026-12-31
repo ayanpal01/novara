@@ -6,6 +6,7 @@ export interface CartItem {
   name: string;
   slug: string;
   price: number;
+  compareAtPrice?: number;
   image: string;
   size?: string; // Legacy
   color?: string; // Legacy
@@ -24,6 +25,7 @@ interface CartStore {
   addItem: (item: CartItem) => void;
   removeItem: (id: string, variantId?: string, size?: string, color?: string) => void;
   updateQuantity: (id: string, qty: number, variantId?: string, size?: string, color?: string) => void;
+  updateItemPricing: (id: string, variantId: string | undefined, price: number, compareAtPrice?: number) => void;
   clearCart: () => void;
   setIsOpen: (isOpen: boolean) => void;
   toggleCart: () => void;
@@ -80,6 +82,15 @@ export const useCartStore = create<CartStore>()(
             return isMatch
               ? { ...x, qty: Math.max(1, Math.min(x.stock, qty)) }
               : x;
+          }),
+        }));
+      },
+
+      updateItemPricing: (id, variantId, price, compareAtPrice) => {
+        set((state) => ({
+          cartItems: state.cartItems.map((item) => {
+            const matches = item._id === id && (variantId ? item.variant?._id === variantId : !item.variant);
+            return matches ? { ...item, price, compareAtPrice } : item;
           }),
         }));
       },

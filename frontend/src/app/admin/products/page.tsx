@@ -50,6 +50,23 @@ export default function AdminProductsPage() {
     fetchProducts();
   }, [page, searchTerm]);
 
+  const handleToggleFlag = async (product: Product, field: 'isNewArrival' | 'isFeatured') => {
+    const nextValue = !product[field];
+    try {
+      await api.put(`/products/${product._id}`, { [field]: nextValue });
+      setProducts((prev) =>
+        prev.map((p) => (p._id === product._id ? { ...p, [field]: nextValue } : p))
+      );
+      toast.success(
+        field === 'isNewArrival'
+          ? `${product.name} ${nextValue ? 'added to' : 'removed from'} New Arrivals`
+          : `${product.name} ${nextValue ? 'marked as' : 'removed from'} Featured`
+      );
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to update product');
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this product?')) return;
     try {
@@ -263,13 +280,31 @@ export default function AdminProductsPage() {
                           }`}>
                             {status}
                           </span>
-                          <div className="flex gap-1">
-                            {product.isFeatured && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">★ FEATURED</span>
-                            )}
-                            {product.isNewArrival && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">NEW</span>
-                            )}
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleFlag(product, 'isFeatured')}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded transition-colors ${
+                                product.isFeatured
+                                  ? 'bg-blue-100 text-blue-700 hover:bg-blue-200'
+                                  : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                              }`}
+                              title="Toggle Featured"
+                            >
+                              ★ FEATURED
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleFlag(product, 'isNewArrival')}
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded transition-colors ${
+                                product.isNewArrival
+                                  ? 'bg-purple-100 text-purple-700 hover:bg-purple-200'
+                                  : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                              }`}
+                              title="Toggle New Arrival"
+                            >
+                              NEW ARRIVAL
+                            </button>
                           </div>
                         </div>
                       </td>

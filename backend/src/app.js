@@ -26,16 +26,10 @@ app.get('/api', (req, res) => {
 // Rate limiters
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per `window` (here, per 15 minutes)
+  max: 1000, // Limit each IP to 1000 requests per `window` (here, per 15 minutes)
   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
   message: 'Too many requests from this IP, please try again after 15 minutes'
-});
-
-const paymentLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: 10, // Limit each IP to 10 payment requests per minute
-  message: 'Too many payment requests from this IP, please try again after a minute'
 });
 
 // Apply global API rate limiting
@@ -45,8 +39,8 @@ app.use('/api', apiLimiter);
 app.use('/api/auth', require('./routes/auth.routes'));
 app.use('/api/users', require('./routes/user.routes'));
 app.use('/api/products', require('./routes/product.routes'));
+app.use('/api/storefront', require('./routes/storefront.routes'));
 app.use('/api/orders', require('./routes/order.routes'));
-app.use('/api/payment', paymentLimiter, require('./routes/payment.routes'));
 app.use('/api/admin', require('./routes/admin.routes'));
 app.use('/api/categories', require('./routes/category.routes'));
 app.use('/api/cart', require('./routes/cart.routes'));

@@ -1,7 +1,6 @@
 'use client';
 
 import { ShoppingBag, Check, Heart } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import { motion, AnimatePresence } from 'motion/react';
 import { useUser } from '@/contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -30,52 +29,90 @@ export default function AddToCartSection({
   const handleWishlist = (e: React.MouseEvent) => {
     e.preventDefault();
     if (!isLoaded || !isSignedIn) {
-      toast.error('Please sign in to add to wishlist');
+      toast('Sign in to save items to your wishlist', { icon: '♡' });
       return;
     }
     onToggleWishlist?.();
   };
 
   return (
-    <div className="flex gap-4">
-      <Button 
-        size="lg" 
-        className="flex-1 h-14 text-sm font-bold uppercase tracking-widest rounded-md relative overflow-hidden transition-all duration-300 group"
+    <div className="flex gap-3">
+      <motion.button
+        type="button"
+        whileHover={disabled ? undefined : { scale: 1.01 }}
+        whileTap={disabled ? undefined : { scale: 0.97 }}
         onClick={onAdd}
         disabled={disabled || isAdding || isAdded}
-        variant={isAdded ? "secondary" : "default"}
+        className={`relative flex-1 h-14 px-6 text-xs font-bold uppercase tracking-[0.18em] overflow-hidden transition-colors flex items-center justify-center group ${
+          disabled
+            ? 'bg-[#e7e4d8] text-[#52715d] cursor-not-allowed'
+            : isAdded
+              ? 'bg-[#2a5c45] text-[#f6f4e9]'
+              : 'bg-[#173c31] text-[#f6f4e9] hover:bg-[#b9503e]'
+        }`}
       >
+        {/* Subtle shimmer sweep on hover */}
+        {!disabled && !isAdded && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 -left-full w-1/2 skew-x-[-20deg] bg-gradient-to-r from-transparent via-white/15 to-transparent transition-transform duration-700 group-hover:translate-x-[350%]"
+          />
+        )}
+
         <AnimatePresence mode="wait">
           {isAdding ? (
-            <motion.div key="adding" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} className="flex items-center justify-center gap-2">
-              <div className="h-5 w-5 rounded-full border-2 border-primary-foreground border-t-transparent animate-spin" />
-              ADDING...
+            <motion.div
+              key="adding"
+              initial={{ y: 14, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -14, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="flex items-center justify-center gap-2"
+            >
+              <div className="h-4 w-4 rounded-full border-2 border-[#f6f4e9] border-t-transparent animate-spin" />
+              Adding to Bag...
             </motion.div>
           ) : isAdded ? (
-            <motion.div key="added" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} className="flex items-center justify-center gap-2 text-green-600 dark:text-green-400">
-              <Check size={18} /> ADDED TO BAG
+            <motion.div
+              key="added"
+              initial={{ y: 14, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -14, opacity: 0 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+              className="flex items-center justify-center gap-2 text-[#d7e65b]"
+            >
+              <Check size={17} /> Added to Bag
             </motion.div>
           ) : (
-            <motion.div key="default" initial={{ y: 20, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -20, opacity: 0 }} className="flex items-center justify-center gap-2">
-              <ShoppingBag size={18} className="group-hover:scale-110 transition-transform" /> {buttonText}
+            <motion.div
+              key="default"
+              initial={{ y: 14, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -14, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="flex items-center justify-center gap-2.5"
+            >
+              <ShoppingBag size={16} className="transition-transform group-hover:-translate-y-0.5" />
+              <span>{buttonText}</span>
             </motion.div>
           )}
         </AnimatePresence>
-      </Button>
+      </motion.button>
 
-      <Button
-        variant="outline"
-        size="icon"
-        className="h-14 w-14 shrink-0 rounded-md border-input hover:bg-muted/50 hover:text-red-500 transition-colors"
+      <motion.button
+        type="button"
+        whileHover={{ scale: 1.05 }}
+        whileTap={{ scale: 0.9 }}
         onClick={handleWishlist}
         aria-label="Add to Wishlist"
+        className="h-14 w-14 shrink-0 border border-[#173c31]/25 bg-white/75 flex items-center justify-center text-[#173c31] hover:border-[#b9503e] hover:text-[#b9503e] transition-colors"
       >
-        <Heart 
-          size={20} 
-          className={isWishlisted ? "fill-red-500 text-red-500" : ""} 
-          strokeWidth={isWishlisted ? 2 : 1.5} 
+        <Heart
+          size={19}
+          className={isWishlisted ? 'fill-[#b9503e] text-[#b9503e]' : ''}
+          strokeWidth={isWishlisted ? 2 : 1.5}
         />
-      </Button>
+      </motion.button>
     </div>
   );
 }

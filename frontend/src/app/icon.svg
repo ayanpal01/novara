@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <circle cx="32" cy="32" r="30" fill="#173c31" stroke="#d7e65b" stroke-width="2"/>
+  <path d="M31 13c0-3 1.9-5 4.4-5 2.2 0 3.8 1.5 3.8 3.5 0 1.5-1 2.6-2.6 3.6L32 19" stroke="#f3f1e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M32 19 12 30l20-6 20 6-20-11Z" stroke="#f3f1e8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 31h26v21H19z" fill="#f3f1e8" stroke="#d7e65b" stroke-width="2"/>
+  <path d="M22 35h20M22 48h20" stroke="#b8c84a" stroke-width="1.5" stroke-dasharray="2 2.5"/>
+  <text x="32" y="44" text-anchor="middle" fill="#173c31" font-family="Georgia,serif" font-size="11" font-weight="700">AB</text>
+</svg>

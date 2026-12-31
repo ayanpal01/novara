@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Heart, Trash2, ShoppingBag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Link from 'next/link';
-import { useCartStore } from '@/lib/store';
+import { toggleWishlistProduct, useWishlistStore } from '@/lib/wishlist';
 
 interface Product {
   _id: string;
@@ -25,7 +25,6 @@ export default function WishlistPage() {
   const router = useRouter();
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const { addItem, setIsOpen } = useCartStore();
 
   useEffect(() => {
     if (isLoaded && !isSignedIn) {
@@ -38,9 +37,11 @@ export default function WishlistPage() {
       try {
         if (!isSignedIn) return;
         const token = await getToken();
+        if (!token) return;
         const res = await api.get('/wishlist', { headers: { Authorization: `Bearer ${token}` } });
         setProducts(res.data);
-      } catch (err) {
+        useWishlistStore.getState().setProductIds(res.data.map((product: Product) => product._id));
+      } catch {
         toast.error('Failed to load wishlist');
       } finally {
         setLoading(false);
@@ -53,11 +54,11 @@ export default function WishlistPage() {
   const removeFromWishlist = async (productId: string) => {
     try {
       const token = await getToken();
-      const res = await api.post('/wishlist', { productId }, { headers: { Authorization: `Bearer ${token}` } });
-      // Filter out locally instead of refetching for speed
+      if (!token) throw new Error('Authentication token is unavailable');
+      await toggleWishlistProduct(token, productId);
       setProducts(prev => prev.filter(p => p._id !== productId));
       toast.success('Removed from wishlist');
-    } catch (err) {
+    } catch {
       toast.error('Failed to remove item');
     }
   };
@@ -98,7 +99,7 @@ export default function WishlistPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
             {products.map((product) => (
               <div key={product._id} className="bg-background rounded-xl border overflow-hidden shadow-sm group">
-                <Link href={`/product/${product.slug}`} className="block relative aspect-[4/5] bg-muted overflow-hidden">
+                <Link href={`/product/${product.slug}`} className="block relative aspect-4/5 bg-muted overflow-hidden">
                   {product.images && product.images.length > 0 ? (
                     <img 
                       src={product.images[0]} 

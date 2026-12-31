@@ -2,8 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { body, validationResult } = require('express-validator');
 const { 
-  createPaymentOrder, 
-  verifyPayment, 
+  createOrder,
+  recordEmailNotificationResult,
+  resendOrderEmail,
   getMyOrders, 
   getOrderById, 
   getOrders, 
@@ -21,9 +22,6 @@ const validate = (req, res, next) => {
 };
 
 router.route('/')
-  .get(protect, syncUser, admin, getOrders);
-
-router.route('/create-payment-order')
   .post(
     protect, 
     syncUser,
@@ -33,17 +31,21 @@ router.route('/create-payment-order')
       body('shippingAddress.city').notEmpty().withMessage('City is required'),
     ],
     validate,
-    createPaymentOrder
-  );
-
-router.route('/verify-payment')
-  .post(protect, syncUser, verifyPayment);
+    createOrder
+  )
+  .get(protect, syncUser, admin, getOrders);
 
 router.route('/my')
   .get(protect, syncUser, getMyOrders);
 
+router.route('/notification-result')
+  .post(recordEmailNotificationResult);
+
 router.route('/:id')
   .get(protect, syncUser, getOrderById);
+
+router.route('/:id/resend-email')
+  .post(protect, syncUser, admin, resendOrderEmail);
 
 router.route('/:id/status')
   .put(protect, syncUser, admin, updateOrderStatus);

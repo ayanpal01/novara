@@ -1,17 +1,12 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const inventoryService = require('../services/inventory.service');
-const Razorpay = require('razorpay');
-const crypto = require('crypto');
+const { sendOrderEmail } = require('../services/sendOrderEmail');
 const Settings = require('../models/Settings');
 const { calculateDistance } = require('../utils/geoDistance');
-
-// Initialize Razorpay instance
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+const { normalizeOrderPricing } = require('../utils/orderPricing');
 
 // Generate unique order number
 const generateOrderNumber = () => {
@@ -21,18 +16,44 @@ const generateOrderNumber = () => {
   return `${prefix}-${date}-${random}`;
 };
 
-// POST /api/orders/create-payment-order
-exports.createPaymentOrder = async (req, res) => {
+const createEmailReportToken = (order) => {
+  const claims = {
+    orderId: order._id.toString(),
+    userId: order.user.toString(),
+    expiresAt: Date.now() + 15 * 60 * 1000
+  };
+  const encoded = Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const signature = crypto.createHmac('sha256', process.env.JWT_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${signature}`;
+};
+
+// POST /api/orders
+exports.createOrder = async (req, res) => {
   try {
-    const { orderItems, shippingAddress, paymentMethod = 'Razorpay' } = req.body;
+    const { orderItems, shippingAddress } = req.body;
+
+    if (req.body.paymentMethod && req.body.paymentMethod !== 'COD') {
+      return res.status(400).json({ message: 'Only Cash on Delivery is available.' });
+    }
+
+    if (!shippingAddress) {
+      return res.status(400).json({ message: 'A delivery address is required.' });
+    }
 
     if (!orderItems || orderItems.length === 0) {
       return res.status(400).json({ message: 'No order items' });
     }
 
     // STRICT GEO-LOCATION VALIDATION
-    if (!shippingAddress.latitude || !shippingAddress.longitude) {
+    if (shippingAddress.latitude == null || shippingAddress.longitude == null) {
       return res.status(400).json({ message: 'Delivery coordinates are missing. Please reselect your address.' });
+    }
+
+    const latitude = Number(shippingAddress.latitude);
+    const longitude = Number(shippingAddress.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      return res.status(400).json({ message: 'Delivery coordinates are invalid. Please reselect your address.' });
     }
 
     let settings = await Settings.findOne();
@@ -41,17 +62,18 @@ exports.createPaymentOrder = async (req, res) => {
     const distance = calculateDistance(
       settings.shopLatitude,
       settings.shopLongitude,
-      Number(shippingAddress.latitude),
-      Number(shippingAddress.longitude)
+      latitude,
+      longitude
     );
 
     if (distance > settings.maxDeliveryDistance) {
       return res.status(400).json({ 
-        message: `Delivery is not available to this location. We only deliver within ${settings.maxDeliveryDistance} km of our store.` 
+        message: `Sorry, we deliver only within ${settings.maxDeliveryDistance} km. Please visit our shop to place your order.`
       });
     }
 
     let subtotal = 0;
+    let discountedSubtotal = 0;
     let totalDiscount = 0;
     const verifiedOrderItems = [];
 
@@ -88,12 +110,12 @@ exports.createPaymentOrder = async (req, res) => {
         }
       }
 
-      if (compareAtPrice > price) {
-        totalDiscount += (compareAtPrice - price) * item.qty;
-      }
-
       const itemSubtotal = price * item.qty;
-      subtotal += itemSubtotal;
+      const listPrice = Math.max(compareAtPrice, price);
+      const listSubtotal = listPrice * item.qty;
+      totalDiscount += (listPrice - price) * item.qty;
+      subtotal += listSubtotal;
+      discountedSubtotal += itemSubtotal;
       
       verifiedOrderItems.push({
         name: product.name, // Keep for legacy
@@ -106,14 +128,16 @@ exports.createPaymentOrder = async (req, res) => {
         variantId: item.variantId,
         sku,
         attributes,
+        compareAtPrice: listPrice,
         size: item.size,
         color: item.color
       });
     }
 
-    const shipping = subtotal > 1000 ? 0 : 50;
-    const tax = Number((0.15 * subtotal).toFixed(2));
-    const total = subtotal + shipping + tax;
+    const shipping = settings.shippingFee;
+    const delivery = settings.deliveryFee;
+    const tax = 0;
+    const total = Number((discountedSubtotal + shipping + delivery).toFixed(2));
 
     const orderNumber = generateOrderNumber();
 
@@ -125,131 +149,174 @@ exports.createPaymentOrder = async (req, res) => {
       shippingAddress: {
         fullName: shippingAddress.name || shippingAddress.fullName,
         phone: shippingAddress.phone,
+        alternatePhone: shippingAddress.alternatePhone || '',
         addressLine1: shippingAddress.address || shippingAddress.addressLine1,
-        address: shippingAddress.address,
+        addressLine2: shippingAddress.addressLine2 || '',
+        address: shippingAddress.address || shippingAddress.addressLine1,
+        landmark: shippingAddress.landmark || '',
         city: shippingAddress.city,
         state: shippingAddress.state,
         country: shippingAddress.country || 'India',
         pincode: shippingAddress.pincode,
+        label: shippingAddress.label || 'Home',
         latitude: shippingAddress.latitude,
         longitude: shippingAddress.longitude
       },
       deliveryDistance: Number(distance.toFixed(2)),
       estimatedDeliveryDate: new Date(Date.now() + settings.maxDeliveryDays * 24 * 60 * 60 * 1000),
-      paymentMethod,
-      pricing: { subtotal, discount: totalDiscount, shipping, tax, total },
+      paymentMethod: 'COD',
+      pricing: { subtotal, discount: totalDiscount, shipping, delivery, tax, total },
       itemsPrice: subtotal, // legacy
       shippingPrice: shipping, // legacy
+      deliveryPrice: delivery,
       taxPrice: tax, // legacy
       discountPrice: totalDiscount, // legacy
       totalPrice: total, // legacy
-      orderStatus: paymentMethod === 'COD' ? 'confirmed' : 'pending',
+      orderStatus: 'pending',
       paymentStatus: 'pending',
       isPaid: false,
       orderStatusHistory: [{
-        status: paymentMethod === 'COD' ? 'confirmed' : 'pending',
-        note: 'Order created automatically.'
+        status: 'pending',
+        note: 'Order placed; awaiting shop verification.'
       }]
     });
 
-    if (paymentMethod === 'COD') {
-      try {
-        await inventoryService.deductInventory(order.orderItems);
-        await order.save();
-      } catch (err) {
-        throw err;
-      }
+    await inventoryService.deductInventory(order.orderItems);
+    await order.save();
 
-      return res.status(201).json({
-        dbOrderId: order._id,
-        paymentMethod: 'COD'
-      });
+    // Send order confirmation email to admin via the dedicated email service
+    const emailResult = await sendOrderEmail(order, {
+      customerEmail: req.user.email,
+      storeEmail: settings.storeEmail,
+      storePhone: settings.storePhone
+    });
+
+    order.emailNotification = {
+      status: emailResult.sent ? 'sent' : emailResult.needsClientFallback ? 'pending' : 'failed',
+      attemptedAt: new Date(),
+      message: String(emailResult.message || '').slice(0, 500)
+    };
+    await order.save();
+
+    console.info(
+      `Order email (${emailResult.provider}) ${order.emailNotification.status.toUpperCase()} for ${order.orderNumber}: ${order.emailNotification.message}`
+    );
+
+    const responsePayload = {
+      dbOrderId: order._id,
+      orderNumber: order.orderNumber,
+      paymentMethod: 'COD',
+      emailNotification: order.emailNotification
+    };
+
+    // Only hand off to browser fallback if the server was blocked (e.g. Cloudflare 403 challenge)
+    if (!emailResult.sent && emailResult.needsClientFallback && emailResult.clientPayload) {
+      responsePayload.notificationReportToken = createEmailReportToken(order);
+      responsePayload.notificationPayload = emailResult.clientPayload;
     }
 
-    await order.save();
-
-    // Create Razorpay Order
-    const amountInPaise = Math.round(total * 100);
-    const options = {
-      amount: amountInPaise,
-      currency: 'INR',
-      receipt: `receipt_order_${order._id}`,
-    };
-
-    const razorpayOrder = await razorpay.orders.create(options);
-
-    order.paymentResult = {
-      razorpay_order_id: razorpayOrder.id,
-      status: 'created',
-    };
-    await order.save();
-
-    res.status(201).json({
-      dbOrderId: order._id,
-      razorpayOrderId: razorpayOrder.id,
-      amount: razorpayOrder.amount,
-      currency: razorpayOrder.currency,
-      paymentMethod: 'Razorpay'
-    });
+    res.status(201).json(responsePayload);
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
 };
 
-// POST /api/orders/verify-payment
-exports.verifyPayment = async (req, res) => {
+exports.recordEmailNotificationResult = async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, orderId } = req.body;
-
-    const body = razorpay_order_id + "|" + razorpay_payment_id;
-    const expectedSignature = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-      .update(body.toString())
-      .digest('hex');
-
-    const isAuthentic = expectedSignature === razorpay_signature;
-
-    if (!isAuthentic) {
-      throw new Error('Invalid payment signature');
+    const { reportToken, status, message = '' } = req.body;
+    if (typeof reportToken !== 'string' || !['sent', 'failed'].includes(status)) {
+      return res.status(400).json({ message: 'A valid notification report token and status are required.' });
     }
 
-    const order = await Order.findById(orderId);
+    const [encoded, suppliedSignature] = reportToken.split('.');
+    if (!encoded || !suppliedSignature || !process.env.JWT_SECRET) {
+      return res.status(401).json({ message: 'Invalid notification report token.' });
+    }
+    const expectedSignature = crypto.createHmac('sha256', process.env.JWT_SECRET).update(encoded).digest('base64url');
+    const supplied = Buffer.from(suppliedSignature);
+    const expected = Buffer.from(expectedSignature);
+    if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+      return res.status(401).json({ message: 'Invalid notification report token.' });
+    }
+
+    let claims;
+    try {
+      claims = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'));
+    } catch {
+      return res.status(401).json({ message: 'Invalid notification report token.' });
+    }
+    if (!mongoose.Types.ObjectId.isValid(claims.orderId) || claims.expiresAt < Date.now()) {
+      return res.status(401).json({ message: 'Notification report token expired or invalid.' });
+    }
+
+    const order = await Order.findById(claims.orderId);
+    if (!order) return res.status(404).json({ message: 'Order not found.' });
+    if (order.user.toString() !== claims.userId) {
+      return res.status(403).json({ message: 'Notification token does not match this order.' });
+    }
+    if (order.emailNotification?.status === 'sent') {
+      return res.status(409).json({ message: 'Notification result was already marked as sent.' });
+    }
+
+    order.emailNotification = {
+      status,
+      attemptedAt: new Date(),
+      message: String(message).slice(0, 500)
+    };
+    await order.save();
+    console.info(`Order email notification ${status.toUpperCase()} for ${order.orderNumber}${message ? `: ${String(message).slice(0, 200)}` : ''}`);
+    res.json({ success: true, status });
+  } catch (error) {
+    console.error('Failed to record order email notification result:', error.message);
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// POST /api/orders/:id/resend-email (Admin)
+exports.resendOrderEmail = async (req, res) => {
+  try {
+    const order = await Order.findById(req.params.id).populate('user', 'email name');
     if (!order) {
-      throw new Error('Order not found');
+      return res.status(404).json({ message: 'Order not found' });
     }
 
-    // Idempotency check: Don't deduct inventory twice
-    if (order.isPaid) {
-      return res.json({ success: true, message: 'Payment already verified', orderId });
-    }
+    const settings = (await Settings.findOne()) || {};
+    const emailResult = await sendOrderEmail(order, {
+      customerEmail: order.user?.email,
+      storeEmail: settings.storeEmail,
+      storePhone: settings.storePhone
+    });
 
-    // Deduct inventory
-    await inventoryService.deductInventory(order.orderItems);
+    order.emailNotification = {
+      status: emailResult.sent ? 'sent' : emailResult.needsClientFallback ? 'pending' : 'failed',
+      attemptedAt: new Date(),
+      message: String(emailResult.message || '').slice(0, 500)
+    };
+    await order.save();
 
-    order.isPaid = true;
-    order.paidAt = Date.now();
-    order.paymentStatus = 'paid';
-    order.orderStatus = 'confirmed';
-    order.paymentResult = {
-      ...order.paymentResult,
-      razorpay_payment_id,
-      razorpay_signature,
-      status: 'success',
-      email_address: req.user?.email || ''
+    const responsePayload = {
+      success: emailResult.sent,
+      provider: emailResult.provider,
+      emailNotification: order.emailNotification
     };
 
-    await order.save();
-    
-    res.json({ success: true, message: 'Payment verified successfully', orderId });
+    if (!emailResult.sent && emailResult.needsClientFallback && emailResult.clientPayload) {
+      responsePayload.notificationReportToken = createEmailReportToken(order);
+      responsePayload.notificationPayload = emailResult.clientPayload;
+    }
+
+    res.json(responsePayload);
   } catch (error) {
-    res.status(400).json({ success: false, message: error.message });
+    console.error('Failed to resend order email:', error.message);
+    res.status(500).json({ message: error.message });
   }
 };
 
 // GET /api/orders/my
 exports.getMyOrders = async (req, res) => {
   try {
-    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+    const orders = (await Order.find({ user: req.user._id }).sort({ createdAt: -1 }))
+      .map(normalizeOrderPricing);
     res.json(orders);
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -269,7 +336,7 @@ exports.getOrderById = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to view this order' });
     }
 
-    res.json(order);
+    res.json(normalizeOrderPricing(order));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

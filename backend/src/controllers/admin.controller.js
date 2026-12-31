@@ -5,6 +5,7 @@ const Review = require('../models/Review');
 const Settings = require('../models/Settings');
 const inventoryService = require('../services/inventory.service');
 const mongoose = require('mongoose');
+const { normalizeOrderPricing } = require('../utils/orderPricing');
 
 exports.getDashboardStats = async (req, res) => {
   try {
@@ -19,7 +20,9 @@ exports.getDashboardStats = async (req, res) => {
         { paymentMethod: 'COD', orderStatus: 'delivered' }
       ]
     });
-    const totalRevenue = orders.reduce((acc, order) => acc + (order.pricing ? order.pricing.total : order.totalPrice), 0);
+    const totalRevenue = orders
+      .map(normalizeOrderPricing)
+      .reduce((acc, order) => acc + order.pricing.total, 0);
 
     const pendingOrders = await Order.countDocuments({ orderStatus: 'pending' });
     const processingOrders = await Order.countDocuments({ orderStatus: 'processing' });
@@ -88,7 +91,7 @@ exports.getOrders = async (req, res) => {
     const total = await Order.countDocuments(query);
 
     res.json({
-      orders,
+      orders: orders.map(normalizeOrderPricing),
       page,
       pages: Math.ceil(total / limit),
       total
@@ -103,7 +106,7 @@ exports.getOrderById = async (req, res) => {
     const order = await Order.findById(req.params.id)
       .populate('user', 'firstName lastName email phone');
     if (!order) return res.status(404).json({ message: 'Order not found' });
-    res.json(order);
+    res.json(normalizeOrderPricing(order));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -165,7 +168,7 @@ exports.updateOrderStatus = async (req, res) => {
     });
 
     await order.save();
-    res.json(order);
+    res.json(normalizeOrderPricing(order));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -281,7 +284,6 @@ exports.updateSettings = async (req, res) => {
     Object.keys(req.body).forEach(key => {
       settings[key] = req.body[key];
     });
-
     await settings.save();
     res.json(settings);
   } catch (error) {

@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { motion } from 'motion/react';
 
 export default function PromotionalBanner() {
   return (
-    <section className="relative py-32 px-4 sm:px-6 lg:px-8 flex items-center justify-center overflow-hidden">
-      <div className="absolute inset-0 bg-black/40 z-10" />
+    <section className="relative flex min-h-[520px] items-center justify-center overflow-hidden px-4 py-28 sm:px-6 lg:px-8">
+      <div className="absolute inset-0 z-10 bg-[#173c31]/45" />
       <img 
         src="https://images.unsplash.com/photo-1445205170230-053b83016050?q=80&w=2071&auto=format&fit=crop" 
         alt="Seasonal Edit" 
@@ -13,22 +14,22 @@ export default function PromotionalBanner() {
         style={{ objectPosition: 'center 30%' }}
       />
       
-      <div className="relative z-20 text-center max-w-3xl mx-auto">
-        <h2 className="text-sm font-bold tracking-[0.2em] text-white/90 uppercase mb-4">Seasonal Edit</h2>
-        <h3 className="text-5xl md:text-7xl font-black text-white uppercase tracking-tighter mb-6 leading-tight">
-          Up to 40% Off <br/> Selected Styles
+      <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.7 }} className="relative z-20 mx-auto max-w-3xl text-center">
+        <h2 className="mb-4 text-[0.65rem] font-bold uppercase tracking-[0.2em] text-[#d7e65b]">The color edit</h2>
+        <h3 className="mb-6 font-serif text-5xl leading-[0.95] text-white sm:text-6xl md:text-7xl">
+          One good tee.<br/>A dozen ways.
         </h3>
-        <p className="text-lg md:text-xl text-gray-200 mb-10 font-light">
-          Discover pieces made for the new season. Limited time offer.
+        <p className="mb-10 text-base font-light text-gray-100 sm:text-lg">
+          Find your shade, find your fit, make it yours.
         </p>
         
         <Link 
-          href="/shop?sale=true" 
-          className="inline-block bg-white text-black px-10 py-4 font-bold uppercase tracking-wider text-sm hover:bg-gray-100 transition-colors"
+          href="/shop"
+          className="inline-flex min-h-12 items-center bg-[#d7e65b] px-7 text-xs font-bold uppercase tracking-[0.14em] text-[#173c31] transition-colors hover:bg-white"
         >
           Shop the Edit
         </Link>
-      </div>
+      </motion.div>
     </section>
   );
 }

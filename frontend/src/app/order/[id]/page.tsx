@@ -30,10 +30,11 @@ interface Order {
     country: string;
   };
   paymentMethod: string;
-  paymentResult?: { id: string; status: string };
+  pricing?: { subtotal: number; discount: number; shipping: number; delivery: number; total: number };
   itemsPrice: number;
-  taxPrice: number;
+  discountPrice: number;
   shippingPrice: number;
+  deliveryPrice?: number;
   totalPrice: number;
   isPaid: boolean;
   paidAt?: string;
@@ -263,20 +264,24 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
               <h2 className="text-lg font-semibold mb-4 border-b pb-3">Order Summary</h2>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span>₹{order.itemsPrice.toFixed(2)}</span>
+                  <span className="text-muted-foreground">Price</span>
+                  <span>₹{(order.pricing?.subtotal ?? order.itemsPrice).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Shipping</span>
-                  <span>₹{order.shippingPrice.toFixed(2)}</span>
+                  <span>{(order.pricing?.shipping ?? order.shippingPrice) === 0 ? 'Free' : `₹${(order.pricing?.shipping ?? order.shippingPrice).toFixed(2)}`}</span>
                 </div>
+                {(order.pricing?.discount ?? order.discountPrice) > 0 && <div className="flex justify-between text-emerald-600">
+                  <span>Discount ({Math.round(((order.pricing?.discount ?? order.discountPrice) / ((order.pricing?.subtotal ?? order.itemsPrice) || 1)) * 100)}%)</span>
+                  <span>-₹{(order.pricing?.discount ?? order.discountPrice).toFixed(2)}</span>
+                </div>}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Tax</span>
-                  <span>₹{order.taxPrice.toFixed(2)}</span>
+                  <span className="text-muted-foreground">Delivery</span>
+                  <span>₹{(order.pricing?.delivery ?? order.deliveryPrice ?? 10).toFixed(2)}</span>
                 </div>
                 <div className="border-t pt-3 flex justify-between items-center mt-2">
                   <span className="font-semibold text-base">Total</span>
-                  <span className="font-bold text-xl">₹{order.totalPrice.toFixed(2)}</span>
+                  <span className="font-bold text-xl">₹{(order.pricing?.total ?? order.totalPrice).toFixed(2)}</span>
                 </div>
               </div>
             </div>

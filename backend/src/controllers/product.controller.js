@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const Category = require('../models/Category');
 const cloudinary = require('../config/cloudinary');
@@ -54,7 +55,14 @@ exports.getProducts = async (req, res) => {
     
     // Search
     if (req.query.search) {
-      query.name = { $regex: req.query.search, $options: 'i' };
+      const rx = { $regex: req.query.search, $options: 'i' };
+      query.$or = [
+        { name: rx },
+        { description: rx },
+        { shortDescription: rx },
+        { subCategory: rx },
+        { tags: rx }
+      ];
     }
     
     // Filters
@@ -66,23 +74,24 @@ exports.getProducts = async (req, res) => {
         query.category = null; // No products should match
       }
     }
-    if (req.query.size) query['sizes.size'] = req.query.size;
+    if (req.query.size) query['sizes.size'] = { $regex: `^${req.query.size}$`, $options: 'i' };
+    if (req.query.color) query['options.values.value'] = { $regex: req.query.color, $options: 'i' };
+    if (req.query.inStock === 'true') query.stock = { $gt: 0 };
     if (req.query.minPrice || req.query.maxPrice) {
       query.price = {};
       if (req.query.minPrice) query.price.$gte = Number(req.query.minPrice);
       if (req.query.maxPrice) query.price.$lte = Number(req.query.maxPrice);
     }
     if (req.query.featured === 'true') query.isFeatured = true;
+    if (req.query.newArrival === 'true') query.isNewArrival = true;
 
     // Sorting
-    let sort = {};
+    let sort = { createdAt: -1 }; // default newest
     if (req.query.sort) {
-      if (req.query.sort === 'price_asc') sort = { price: 1 };
-      if (req.query.sort === 'price_desc') sort = { price: -1 };
-      if (req.query.sort === 'newest') sort = { createdAt: -1 };
-      if (req.query.sort === 'rating') sort = { rating: -1 };
-    } else {
-      sort = { createdAt: -1 }; // default newest
+      if (req.query.sort === 'price_asc' || req.query.sort === 'price') sort = { price: 1 };
+      else if (req.query.sort === 'price_desc' || req.query.sort === '-price') sort = { price: -1 };
+      else if (req.query.sort === 'newest' || req.query.sort === '-createdAt') sort = { createdAt: -1 };
+      else if (req.query.sort === 'rating' || req.query.sort === '-rating') sort = { rating: -1 };
     }
 
     const count = await Product.countDocuments(query);
@@ -103,10 +112,14 @@ exports.getProducts = async (req, res) => {
   }
 };
 
-// GET /api/products/:slug
+// GET /api/products/:slug (supports both slug and MongoDB _id)
 exports.getProductBySlug = async (req, res) => {
   try {
-    const product = await Product.findOne({ slug: req.params.slug }).populate('category', 'name slug');
+    const param = req.params.slug;
+    const filter = mongoose.Types.ObjectId.isValid(param)
+      ? { $or: [{ slug: param }, { _id: param }] }
+      : { slug: param };
+    const product = await Product.findOne(filter).populate('category', 'name slug');
     if (product) {
       res.json(transformLegacyProduct(product));
     } else {
@@ -134,15 +147,28 @@ const streamUpload = (buffer) => {
   });
 };
 
+const attachUploadedVariantImages = (variants, uploadedImages) => variants.map(variant => {
+  const data = variant.toObject ? variant.toObject() : variant;
+  return {
+    ...data,
+    images: (data.images || []).map(image => {
+      const match = /^__new_upload_(\d+)__$/.exec(image);
+      return match ? uploadedImages[Number(match[1])] : image;
+    }).filter(Boolean)
+  };
+});
+
 // POST /api/products (Admin)
 exports.createProduct = async (req, res) => {
   try {
     const images = [];
+    const uploadedImages = [];
     
     if (req.files && req.files.length > 0) {
       for (const file of req.files) {
         const result = await streamUpload(file.buffer);
         images.push(result.secure_url);
+        uploadedImages.push(result.secure_url);
       }
     }
     
@@ -155,6 +181,7 @@ exports.createProduct = async (req, res) => {
     if (req.body.variants) {
        variants = typeof req.body.variants === 'string' ? JSON.parse(req.body.variants) : req.body.variants;
     }
+     variants = attachUploadedVariantImages(variants, uploadedImages);
 
     const product = new Product({
       ...req.body,
@@ -178,11 +205,13 @@ exports.updateProduct = async (req, res) => {
     if (!product) return res.status(404).json({ message: 'Product not found' });
     
     const images = [...product.images]; // Keep old images
+    const uploadedImages = [];
     
     if (req.files && req.files.length > 0) {
       for (const file of req.files) {
         const result = await streamUpload(file.buffer);
         images.push(result.secure_url);
+        uploadedImages.push(result.secure_url);
       }
     }
     
@@ -194,8 +223,17 @@ exports.updateProduct = async (req, res) => {
     if (req.body.variants) {
        variants = typeof req.body.variants === 'string' ? JSON.parse(req.body.variants) : req.body.variants;
     }
+     variants = attachUploadedVariantImages(variants, uploadedImages);
 
-    Object.assign(product, req.body, { images, options, variants });
+    const normalizedBody = { ...req.body };
+    if (typeof normalizedBody.isFeatured === 'string') {
+      normalizedBody.isFeatured = normalizedBody.isFeatured === 'true';
+    }
+    if (typeof normalizedBody.isNewArrival === 'string') {
+      normalizedBody.isNewArrival = normalizedBody.isNewArrival === 'true';
+    }
+
+    Object.assign(product, normalizedBody, { images, options, variants });
     
     const updatedProduct = await product.save();
     res.json(updatedProduct);

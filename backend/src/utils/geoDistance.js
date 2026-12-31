@@ -6,6 +6,8 @@
  * @param {number} lon2 Longitude of point 2 in degrees
  * @returns {number} Distance in kilometers
  */
+const DELIVERY_RADIUS_KM = 20;
+
 function calculateDistance(lat1, lon1, lat2, lon2) {
   const toRadians = (degree) => degree * (Math.PI / 180);
 
@@ -23,4 +25,4 @@ function calculateDistance(lat1, lon1, lat2, lon2) {
   return R * c;
 }
 
-module.exports = { calculateDistance };
+module.exports = { calculateDistance, DELIVERY_RADIUS_KM };

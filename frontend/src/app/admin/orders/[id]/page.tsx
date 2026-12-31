@@ -8,8 +8,9 @@ import { toast } from 'react-hot-toast';
 import { 
   ArrowLeft, Save, Truck, User, MapPin, Package, 
   CreditCard, Clock, Copy, Printer, CheckCircle2, 
-  AlertTriangle, XCircle, MoreVertical
+  AlertTriangle, XCircle, MoreVertical, Mail
 } from 'lucide-react';
+import { sendOrderEmailFallback } from '@/lib/sendOrderEmail';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 
@@ -30,6 +31,15 @@ const VariantBadge = ({ label, value }: { label: string, value: string }) => {
   );
 };
 
+interface ReceiptItem {
+  _id: string;
+  productName?: string;
+  name: string;
+  qty: number;
+  price: number;
+  subtotal?: number;
+}
+
 export default function AdminOrderDetailsPage() {
   const { id } = useParams();
   const router = useRouter();
@@ -37,6 +47,7 @@ export default function AdminOrderDetailsPage() {
   const [order, setOrder] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [resendingEmail, setResendingEmail] = useState(false);
 
   // Form states for edits
   const [status, setStatus] = useState('');
@@ -108,6 +119,49 @@ export default function AdminOrderDetailsPage() {
     toast.success('Copied to clipboard');
   };
 
+  const handleResendEmail = async () => {
+    try {
+      setResendingEmail(true);
+      const token = await getToken();
+      const { data } = await api.post(`/orders/${id}/resend-email`, {}, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      let sent = data.success === true;
+      let message = data.emailNotification?.message || '';
+      let status = data.emailNotification?.status || (sent ? 'sent' : 'failed');
+
+      if (!sent && data.notificationPayload) {
+        const fallbackResult = await sendOrderEmailFallback(
+          data.notificationPayload,
+          data.notificationReportToken
+        );
+        sent = fallbackResult.sent;
+        message = fallbackResult.message;
+        status = sent ? 'sent' : 'failed';
+      }
+
+      setOrder((prev: any) => prev ? {
+        ...prev,
+        emailNotification: {
+          status,
+          attemptedAt: new Date().toISOString(),
+          message
+        }
+      } : prev);
+
+      if (sent) {
+        toast.success('Order email sent successfully.');
+      } else {
+        toast.error(message || 'Failed to send order email.');
+      }
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Failed to resend order email.');
+    } finally {
+      setResendingEmail(false);
+    }
+  };
+
   if (loading) return <div className="p-8 flex items-center justify-center min-h-[50vh]"><div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div></div>;
   if (!order) return null;
 
@@ -118,11 +172,13 @@ export default function AdminOrderDetailsPage() {
   const isOutsideRadius = order.deliveryDistance && order.deliveryDistance > maxDeliveryRadius;
 
   // Pricing
-  const subtotal = order.pricing?.subtotal || order.itemsPrice || 0;
-  const shipping = order.pricing?.shipping || order.shippingPrice || 0;
-  const discount = order.pricing?.discount || order.discountPrice || 0;
-  const tax = order.pricing?.tax || order.taxPrice || 0;
-  const grandTotal = order.pricing?.total || order.totalPrice || 0;
+  const subtotal = order.pricing?.subtotal ?? order.itemsPrice ?? 0;
+  const shipping = order.pricing?.shipping ?? order.shippingPrice ?? 0;
+  const discount = order.pricing?.discount ?? order.discountPrice ?? 0;
+  const delivery = order.pricing?.delivery ?? order.deliveryPrice ?? 10;
+  const discountPercent = subtotal > 0 ? Math.round((discount / subtotal) * 100) : 0;
+  const grandTotal = order.pricing?.total ?? order.totalPrice ?? 0;
+  const receiptItems = order.orderItems as ReceiptItem[];
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-24 bg-gray-50/30 min-h-screen">
@@ -228,7 +284,7 @@ export default function AdminOrderDetailsPage() {
             {/* Price Breakdown */}
             <div className="bg-gray-50/50 p-6 border-t space-y-3">
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Subtotal</span>
+                <span className="text-muted-foreground">Price</span>
                 <span className="font-medium">₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-sm">
@@ -237,22 +293,59 @@ export default function AdminOrderDetailsPage() {
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Discount</span>
+                  <span className="text-muted-foreground">Discount ({discountPercent}%)</span>
                   <span className="font-medium text-green-600">-₹{discount.toFixed(2)}</span>
                 </div>
               )}
-              {tax > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Tax</span>
-                  <span className="font-medium">₹{tax.toFixed(2)}</span>
-                </div>
-              )}
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">Delivery</span>
+                <span className="font-medium">₹{delivery.toFixed(2)}</span>
+              </div>
               <div className="flex justify-between text-base pt-3 border-t mt-1">
                 <span className="font-bold">Grand Total</span>
                 <span className="font-black text-lg">₹{grandTotal.toFixed(2)}</span>
               </div>
             </div>
           </div>
+
+          <section id="admin-order-receipt" className="overflow-hidden rounded-xl border bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b bg-gray-50/50 px-6 py-4">
+              <h2 className="flex items-center gap-2 text-base font-semibold"><Printer size={17} className="text-muted-foreground" /> Order Receipt</h2>
+              <Button variant="outline" size="sm" className="receipt-print-button gap-2" onClick={() => window.print()}>
+                <Printer size={14} /> Print Receipt
+              </Button>
+            </div>
+            <div className="space-y-5 p-6 text-sm">
+              <div className="flex flex-wrap justify-between gap-3 border-b border-dashed pb-4">
+                <div>
+                  <p className="font-serif text-xl font-bold text-[#173c31]">Ayan Bastralaya</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Cash on Delivery receipt</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{order.orderNumber}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{new Date(order.createdAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</p>
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div><p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Customer</p><p className="font-semibold">{order.shippingAddress.fullName}</p><p>{order.shippingAddress.phone}</p></div>
+                <div><p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Deliver to</p><p>{order.shippingAddress.address || order.shippingAddress.addressLine1}</p><p>{order.shippingAddress.city}, {order.shippingAddress.state} {order.shippingAddress.pincode}</p></div>
+              </div>
+              <div className="border-y border-dashed py-3">
+                <div className="mb-2 grid grid-cols-[1fr_auto_auto] gap-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground"><span>Item</span><span>Qty</span><span>Amount</span></div>
+                <div className="space-y-2">
+                  {receiptItems.map((item) => <div key={item._id} className="grid grid-cols-[1fr_auto_auto] gap-3"><span>{item.productName || item.name}</span><span>{item.qty}</span><span>₹{Number(item.subtotal || item.price * item.qty).toFixed(2)}</span></div>)}
+                </div>
+              </div>
+              <div className="ml-auto max-w-xs space-y-2">
+                <div className="flex justify-between text-muted-foreground"><span>Price</span><span>₹{subtotal.toFixed(2)}</span></div>
+                <div className="flex justify-between text-muted-foreground"><span>Shipping</span><span>{shipping ? `₹${shipping.toFixed(2)}` : 'Free'}</span></div>
+                {discount > 0 && <div className="flex justify-between text-muted-foreground"><span>Discount ({discountPercent}%)</span><span>-₹{discount.toFixed(2)}</span></div>}
+                <div className="flex justify-between text-muted-foreground"><span>Delivery</span><span>₹{delivery.toFixed(2)}</span></div>
+                <div className="flex justify-between border-t pt-3 text-base font-bold text-[#173c31]"><span>COD due on delivery</span><span>₹{grandTotal.toFixed(2)}</span></div>
+              </div>
+              <p className="border-t pt-3 text-xs text-muted-foreground">Payment is collected upon delivery. This receipt is not proof of payment.</p>
+            </div>
+          </section>
 
           {/* Timeline */}
           <div className="bg-white border rounded-xl shadow-sm overflow-hidden">
@@ -357,7 +450,7 @@ export default function AdminOrderDetailsPage() {
                   value={adminNotes} 
                   onChange={(e) => setAdminNotes(e.target.value)}
                   placeholder="Add a private note about this order..."
-                  className="w-full rounded-md border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all min-h-[80px]" 
+                  className="w-full rounded-md border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all min-h-20"
                 />
               </div>
 
@@ -455,7 +548,7 @@ export default function AdminOrderDetailsPage() {
             <div className="space-y-3 text-sm">
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Method</span>
-                <span className="font-bold px-2 py-1 bg-gray-100 rounded text-xs">{order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Razorpay'}</span>
+                <span className="font-bold px-2 py-1 bg-gray-100 rounded text-xs">{order.paymentMethod === 'COD' ? 'Cash on Delivery' : 'Online payment'}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Status</span>
@@ -463,18 +556,26 @@ export default function AdminOrderDetailsPage() {
                   {order.paymentStatus}
                 </span>
               </div>
-              {order.paymentResult?.razorpay_payment_id && (
-                <div className="pt-3 border-t mt-3">
-                  <p className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1">Transaction ID</p>
-                  <div className="flex items-center justify-between bg-gray-50 p-2 rounded border border-gray-100">
-                    <p className="font-mono text-xs truncate max-w-[200px] text-gray-700">{order.paymentResult.razorpay_payment_id}</p>
-                    <button onClick={() => copyToClipboard(order.paymentResult.razorpay_payment_id)} className="text-gray-400 hover:text-gray-700 ml-2">
-                      <Copy size={14} />
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
+          </div>
+
+          <div className="bg-white border rounded-xl shadow-sm p-6">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-gray-500 mb-3">Store Email Notification</h2>
+            <p className={`text-sm font-semibold capitalize ${order.emailNotification?.status === 'sent' ? 'text-green-700' : order.emailNotification?.status === 'failed' ? 'text-red-700' : 'text-amber-700'}`}>
+              {order.emailNotification?.status || 'Not reported'}
+            </p>
+            {order.emailNotification?.attemptedAt && <p className="mt-1 text-xs text-muted-foreground">Attempted {new Date(order.emailNotification.attemptedAt).toLocaleString()}</p>}
+            {order.emailNotification?.message && <p className="mt-2 wrap-break-word text-xs text-muted-foreground">{order.emailNotification.message}</p>}
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-4 w-full"
+              onClick={handleResendEmail}
+              disabled={resendingEmail}
+            >
+              <Mail size={14} className="mr-2" />
+              {resendingEmail ? 'Sending Email...' : 'Resend Order Email'}
+            </Button>
           </div>
 
         </div>
@@ -495,6 +596,14 @@ export default function AdminOrderDetailsPage() {
           </div>
         </div>
       )}
+      <style jsx global>{`
+        @media print {
+          body * { visibility: hidden !important; }
+          #admin-order-receipt, #admin-order-receipt * { visibility: visible !important; }
+          #admin-order-receipt { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0 !important; box-shadow: none !important; }
+          .receipt-print-button { display: none !important; }
+        }
+      `}</style>
     </div>
   );
 }

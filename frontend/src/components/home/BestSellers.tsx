@@ -3,9 +3,23 @@
 import { useEffect, useState } from 'react';
 import api from '@/lib/axios';
 import ProductCard from '@/components/products/ProductCard';
+import { motion } from 'motion/react';
+
+interface StoreProduct {
+  _id: string;
+  name: string;
+  slug: string;
+  price: number;
+  compareAtPrice?: number;
+  category?: { name: string; slug: string } | string;
+  images: string[];
+  rating: number;
+  numReviews: number;
+  stock?: number;
+}
 
 export default function BestSellers() {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState<StoreProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -23,29 +37,29 @@ export default function BestSellers() {
   }, []);
 
   return (
-    <section className="py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-muted/50">
-      <div className="flex flex-col items-center text-center mb-16">
-        <h2 className="text-sm font-semibold tracking-[0.2em] text-muted-foreground uppercase mb-2">Trending</h2>
-        <h3 className="text-3xl md:text-4xl font-black uppercase tracking-tighter">Most Wanted</h3>
+    <motion.section initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-70px' }} transition={{ duration: 0.65 }} className="mx-auto max-w-7xl border-t border-border px-4 py-20 sm:px-6 lg:px-8">
+      <div className="mb-12 flex flex-col items-start text-left">
+        <h2 className="mb-2 text-[0.65rem] font-semibold uppercase tracking-[0.19em] text-primary">Worn on repeat</h2>
+        <h3 className="font-serif text-4xl sm:text-5xl">The favorites</h3>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-6 sm:gap-8">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-7 lg:grid-cols-4">
         {loading ? (
           [1, 2, 3, 4].map((i) => (
             <div key={i} className="animate-pulse">
-              <div className="bg-muted aspect-[3/4] rounded-xl mb-4"></div>
+              <div className="mb-4 aspect-[4/5] bg-muted"></div>
               <div className="h-4 bg-muted w-3/4 mb-2 rounded"></div>
               <div className="h-4 bg-muted w-1/4 rounded"></div>
             </div>
           ))
         ) : products.length > 0 ? (
-          products.map((product: any, i: number) => (
+          products.map((product, i) => (
             <ProductCard key={product._id} product={product} index={i} />
           ))
         ) : (
-          <p className="col-span-full text-center text-muted-foreground py-12 bg-muted/20 rounded-xl">No best sellers found.</p>
+          <p className="col-span-full border-y border-border py-12 text-center text-muted-foreground">No best sellers found.</p>
         )}
       </div>
-    </section>
+    </motion.section>
   );
 }

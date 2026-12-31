@@ -7,3 +7,4 @@ build/
 .DS_Store
 .ecommerce-build-roadmap.md
 .ecommerce-build-roadmap.
+backend/serviceAccountKey.json

@@ -1,30 +1,33 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCartStore, useCartTotal } from '@/lib/store';
 import { useRouter } from 'next/navigation';
 import api from '@/lib/axios';
 import { Button } from '@/components/ui/button';
-import { ShieldCheck, Plus, ChevronRight, Lock } from 'lucide-react';
+import { Plus, ChevronRight, Lock } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth, useUser } from '@/contexts/AuthContext';;
 import Link from 'next/link';
 
 import AddressCard, { Address } from '@/components/address/AddressCard';
 import AddressForm, { AddressFormValues } from '@/components/address/AddressForm';
+import { sendOrderEmailFallback } from '@/lib/sendOrderEmail';
 
 export default function CheckoutPage() {
-  const { cartItems, clearCart } = useCartStore();
+  const { cartItems, clearCart, updateItemPricing } = useCartStore();
   const total = useCartTotal();
   const router = useRouter();
   const { isLoaded, getToken } = useAuth();
-  const { user, isSignedIn } = useUser();
+  const { isSignedIn } = useUser();
   
   const [mounted, setMounted] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'Razorpay' | 'COD'>('Razorpay');
+  const orderPlacedRef = useRef(false);
+  const syncedPriceKeysRef = useRef(new Set<string>());
   const [deliveryStatus, setDeliveryStatus] = useState<{ eligible?: boolean, distance?: number, message?: string, maxDistance?: number } | null>(null);
   const [checkingDelivery, setCheckingDelivery] = useState(false);
+  const [deliveryPricing, setDeliveryPricing] = useState({ shippingFee: 50, deliveryFee: 10, maxDeliveryDistance: 20 });
 
   // Address states
   const [savedAddresses, setSavedAddresses] = useState<Address[]>([]);
@@ -36,9 +39,33 @@ export default function CheckoutPage() {
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    api.get('/delivery/pricing')
+      .then(({ data }) => setDeliveryPricing(data))
+      .catch((error) => console.error('Could not load delivery pricing', error));
+  }, []);
+
+  useEffect(() => {
+    cartItems.forEach((item) => {
+      const variantId = item.variant?._id;
+      const key = `${item._id}:${variantId || 'base'}`;
+      if (syncedPriceKeysRef.current.has(key)) return;
+      syncedPriceKeysRef.current.add(key);
+
+      api.get(`/products/slug/${item.slug}`).then(({ data }) => {
+        const variant = variantId ? data.variants?.find((entry: { _id: string }) => entry._id === variantId) : undefined;
+        const price = variant?.price ?? data.price;
+        const compareAtPrice = Math.max(variant?.compareAtPrice ?? data.compareAtPrice ?? price, price);
+        updateItemPricing(item._id, variantId, price, compareAtPrice);
+      }).catch((error) => {
+        console.error(`Could not refresh price for ${item.name}`, error);
+      });
+    });
+  }, [cartItems, updateItemPricing]);
+
   // Prevent accessing checkout if cart is empty
   useEffect(() => {
-    if (mounted && cartItems.length === 0) {
+    if (mounted && cartItems.length === 0 && !orderPlacedRef.current) {
       router.replace('/cart');
     }
   }, [mounted, cartItems, router]);
@@ -69,46 +96,55 @@ export default function CheckoutPage() {
 
   // Check delivery eligibility whenever address changes
   useEffect(() => {
+    let isCurrent = true;
+
     const checkDelivery = async () => {
-      if (!selectedAddressId || !savedAddresses.length) return;
+      if (!selectedAddressId || !savedAddresses.length) {
+        setDeliveryStatus(null);
+        setCheckingDelivery(false);
+        return;
+      }
       const addr = savedAddresses.find(a => a._id === selectedAddressId);
-      if (!addr || !(addr as any).latitude || !(addr as any).longitude) {
+      const latitude = Number((addr as any)?.latitude);
+      const longitude = Number((addr as any)?.longitude);
+      if (!addr || (addr as any).latitude == null || (addr as any).longitude == null ||
+          !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
         setDeliveryStatus({ eligible: false, message: 'Please edit your address to include delivery coordinates (Location).' });
+        setCheckingDelivery(false);
         return;
       }
       
       try {
         setCheckingDelivery(true);
+        setDeliveryStatus(null);
         const { data } = await api.post('/delivery/check', {
-          latitude: (addr as any).latitude,
-          longitude: (addr as any).longitude
+          latitude,
+          longitude
         });
+        const distance = typeof data.distance === 'number' ? data.distance : Number.NaN;
+        const maxDistance = typeof data.maxDistance === 'number' ? data.maxDistance : deliveryPricing.maxDeliveryDistance;
+        const eligible = data.isEligible === true && Number.isFinite(distance) && distance <= maxDistance;
         setDeliveryStatus({
-          eligible: data.isEligible,
-          distance: data.distance,
-          message: data.message,
-          maxDistance: data.maxDistance
+          eligible,
+          distance: Number.isFinite(distance) ? distance : undefined,
+          message: eligible
+            ? 'Delivery is available to your location.'
+            : Number.isFinite(distance) && distance > maxDistance
+              ? `Sorry, we deliver only within ${maxDistance} km. Please visit our shop to place your order.`
+              : 'Unable to verify delivery eligibility. Please try again.',
+          maxDistance
         });
       } catch (error: any) {
         console.error('Failed to check delivery', error);
-        setDeliveryStatus({ eligible: false, message: 'Failed to check delivery eligibility. Please try again.' });
+        if (isCurrent) setDeliveryStatus({ eligible: false, message: 'Failed to check delivery eligibility. Please try again.' });
       } finally {
-        setCheckingDelivery(false);
+        if (isCurrent) setCheckingDelivery(false);
       }
     };
     
     checkDelivery();
-  }, [selectedAddressId, savedAddresses]);
-
-  const loadRazorpayScript = () => {
-    return new Promise((resolve) => {
-      const script = document.createElement('script');
-      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-  };
+    return () => { isCurrent = false; };
+  }, [selectedAddressId, savedAddresses, deliveryPricing.maxDeliveryDistance]);
 
   const handleAddAddress = async (data: AddressFormValues) => {
     const token = await getToken();
@@ -158,87 +194,48 @@ export default function CheckoutPage() {
           color: item.color,
           qty: item.qty,
         })),
-        shippingAddress: selectedAddress,
-        paymentMethod
+        shippingAddress: selectedAddress
       };
 
-      const { data } = await api.post('/orders/create-payment-order', orderData, {
+      const { data } = await api.post('/orders', orderData, {
         headers: { Authorization: `Bearer ${token}` }
       });
-      
-      const { dbOrderId, razorpayOrderId, amount, currency, paymentMethod: returnedMethod } = data;
 
-      if (returnedMethod === 'COD') {
-        toast.success('Order placed successfully!');
-        clearCart();
-        router.push(`/checkout/success?order=${dbOrderId}`);
-        return;
-      }
-
-      const isScriptLoaded = await loadRazorpayScript();
-      if (!isScriptLoaded) {
-        toast.error('Razorpay SDK failed to load. Are you offline?');
-        setIsProcessing(false);
-        return;
-      }
-
-      const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_test_TPVVuLNXh0rHzI', // Fallback for dev
-        amount: amount.toString(),
-        currency: currency,
-        name: 'NOVARA Fashion',
-        description: `Order #${dbOrderId}`,
-        order_id: razorpayOrderId,
-        handler: async function (response: any) {
-          try {
-            await api.post('/orders/verify-payment', {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-              orderId: dbOrderId
-            }, {
-              headers: { Authorization: `Bearer ${token}` }
-            });
-
-            toast.success('Order placed successfully!');
-            clearCart();
-            router.push(`/checkout/success?order=${dbOrderId}`);
-          } catch (err: any) {
-            toast.error(err.response?.data?.message || 'Payment verification failed');
-            router.push(`/profile/orders/${dbOrderId}`); // Go to order page even if failed, it's pending
-          }
-        },
-        prefill: {
-          name: user?.fullName || selectedAddress.name || '',
-          email: user?.primaryEmailAddress?.emailAddress || '',
-          contact: selectedAddress.phone || '',
-        },
-        theme: {
-          color: '#000000',
-        },
+      let emailResult: { sent: boolean; message: string } = {
+        sent: data.emailNotification?.status === 'sent',
+        message: data.emailNotification?.message || ''
       };
 
-      const paymentObject = new (window as any).Razorpay(options);
-      
-      paymentObject.on('payment.failed', function (response: any) {
-        toast.error('Payment failed or was cancelled');
-        setIsProcessing(false);
-      });
+      // If the backend could not reach Web3Forms directly (e.g. Cloudflare 403), retry from the browser
+      if (!emailResult.sent && data.notificationPayload) {
+        emailResult = await sendOrderEmailFallback(data.notificationPayload, data.notificationReportToken);
+      }
 
-      paymentObject.open();
+      toast.success('Order placed successfully!');
+      if (!emailResult.sent) {
+        toast.error(`Order saved, but store email failed: ${emailResult.message || 'Email service unavailable.'}`, { duration: 10000 });
+      }
+      orderPlacedRef.current = true;
+      clearCart();
+      const notificationStatus = emailResult.sent ? 'sent' : 'failed';
+      const notificationError = emailResult.sent ? '' : `&emailError=${encodeURIComponent(emailResult.message)}`;
+      router.replace(`/checkout/success?order=${data.dbOrderId}&notification=${notificationStatus}${notificationError}`);
 
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Failed to initialize payment');
+      toast.error(error.response?.data?.message || 'Failed to place order');
       setIsProcessing(false);
     }
   };
 
   if (!mounted || cartItems.length === 0) return null;
 
-  // Optimistic totals (backend is source of truth, this is just for display)
-  const shippingPrice = total > 1000 ? 0 : 50;
-  const taxPrice = Number((0.15 * total).toFixed(2));
-  const grandTotal = total + shippingPrice + taxPrice;
+  // Backend recalculates these values from the current product records.
+  const listedPrice = cartItems.reduce((sum, item) => sum + Math.max(item.compareAtPrice || item.price, item.price) * item.qty, 0);
+  const discountPrice = cartItems.reduce((sum, item) => sum + Math.max(0, (item.compareAtPrice || item.price) - item.price) * item.qty, 0);
+  const discountPercent = listedPrice > 0 ? Math.round((discountPrice / listedPrice) * 100) : 0;
+  const shippingPrice = deliveryPricing.shippingFee;
+  const deliveryPrice = deliveryPricing.deliveryFee;
+  const grandTotal = total + shippingPrice + deliveryPrice;
 
   const selectedAddressObj = savedAddresses.find(a => a._id === selectedAddressId);
 
@@ -247,7 +244,7 @@ export default function CheckoutPage() {
       {/* Premium Minimal Header */}
       <header className="border-b bg-white">
         <div className="container mx-auto px-4 h-16 flex items-center justify-between max-w-6xl">
-          <Link href="/" className="font-black text-2xl tracking-tighter">NOVARA</Link>
+          <Link href="/" className="font-serif text-2xl font-bold tracking-tight">Ayan Bastralaya</Link>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Lock size={14} />
             <span>Secure Checkout</span>
@@ -325,7 +322,7 @@ export default function CheckoutPage() {
               </h2>
               <div className="bg-white p-6 border rounded-xl shadow-sm mb-6">
                 <h3 className="font-semibold mb-2">Delivery Eligibility</h3>
-                <p className="text-sm text-muted-foreground mb-4">We currently deliver within 200 KM of our store.</p>
+                <p className="text-sm text-muted-foreground mb-4">We currently deliver within {deliveryStatus?.maxDistance ?? deliveryPricing.maxDeliveryDistance} km of our store.</p>
                 
                 {checkingDelivery ? (
                   <div className="p-4 bg-muted/20 animate-pulse rounded border text-sm text-center">Checking delivery distance...</div>
@@ -333,7 +330,7 @@ export default function CheckoutPage() {
                   <div className={`p-4 rounded border text-sm ${deliveryStatus.eligible ? 'bg-green-50 border-green-200 text-green-800' : 'bg-red-50 border-red-200 text-red-800'}`}>
                     <p className="font-semibold">{deliveryStatus.eligible ? 'Delivery Available' : 'Delivery Not Available'}</p>
                     <p>{deliveryStatus.message}</p>
-                    {deliveryStatus.distance && (
+                    {deliveryStatus.distance !== undefined && (
                       <p className="mt-2 text-xs opacity-80">Distance from store: {deliveryStatus.distance} km</p>
                     )}
                   </div>
@@ -343,45 +340,12 @@ export default function CheckoutPage() {
               </div>
               
               <div className="bg-white p-6 border rounded-xl shadow-sm">
-                
-                <div className="space-y-4 mb-6">
-                  {/* Razorpay Option */}
-                  <label 
-                    className={`flex items-center gap-4 p-4 border rounded-lg cursor-pointer transition-colors ${paymentMethod === 'Razorpay' ? 'bg-muted/10 border-black ring-1 ring-black' : 'hover:border-black/30'}`}
-                  >
-                    <input 
-                      type="radio" 
-                      name="paymentMethod" 
-                      value="Razorpay" 
-                      checked={paymentMethod === 'Razorpay'} 
-                      onChange={(e) => setPaymentMethod(e.target.value as 'Razorpay' | 'COD')}
-                      className="accent-black w-4 h-4"
-                    />
-                    <div className="w-12 h-8 bg-black rounded flex items-center justify-center text-white font-bold text-xs shrink-0">Rz</div>
-                    <div>
-                      <h4 className="font-semibold">Razorpay Secure</h4>
-                      <p className="text-xs text-muted-foreground">UPI, Credit/Debit Cards, NetBanking</p>
-                    </div>
-                  </label>
-
-                  {/* Cash on Delivery Option (Dev only) */}
-                  <label 
-                    className={`flex items-center gap-4 p-4 border rounded-lg cursor-pointer transition-colors ${paymentMethod === 'COD' ? 'bg-muted/10 border-black ring-1 ring-black' : 'hover:border-black/30'}`}
-                  >
-                    <input 
-                      type="radio" 
-                      name="paymentMethod" 
-                      value="COD" 
-                      checked={paymentMethod === 'COD'} 
-                      onChange={(e) => setPaymentMethod(e.target.value as 'Razorpay' | 'COD')}
-                      className="accent-black w-4 h-4"
-                    />
-                    <div className="w-12 h-8 bg-muted border border-black/20 rounded flex items-center justify-center text-black font-bold text-xs shrink-0">COD</div>
-                    <div>
-                      <h4 className="font-semibold">Cash on Delivery</h4>
-                      <p className="text-xs text-muted-foreground">Pay when your order arrives</p>
-                    </div>
-                  </label>
+                <div className="mb-6 flex items-center gap-4 rounded-lg border border-black bg-muted/10 p-4 ring-1 ring-black">
+                  <div className="flex h-8 w-12 shrink-0 items-center justify-center rounded border border-black/20 bg-muted text-xs font-bold text-black">COD</div>
+                  <div>
+                    <h4 className="font-semibold">Cash on Delivery</h4>
+                    <p className="text-xs text-muted-foreground">Pay when your order arrives</p>
+                  </div>
                 </div>
 
                 <Button 
@@ -390,15 +354,10 @@ export default function CheckoutPage() {
                   className="w-full text-base h-14 font-semibold group" 
                   disabled={isProcessing || !isSignedIn || !selectedAddressId || isAddingAddress || checkingDelivery || !deliveryStatus?.eligible}
                 >
-                  {isProcessing ? 'Processing...' : paymentMethod === 'COD' ? 'Place Order' : 'Pay Securely'} 
+                  {isProcessing ? 'Processing...' : 'Place Order'}
                   {!isProcessing && <ChevronRight size={18} className="ml-2 group-hover:translate-x-1 transition-transform" />}
                 </Button>
                 
-                {paymentMethod === 'Razorpay' && (
-                  <p className="text-center text-xs text-muted-foreground mt-4 flex items-center justify-center gap-1.5">
-                    <ShieldCheck size={14} /> 100% Secure Payment Encrypted via Razorpay
-                  </p>
-                )}
               </div>
             </section>
 
@@ -454,16 +413,20 @@ export default function CheckoutPage() {
 
               <div className="border-t border-dashed pt-4 space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Subtotal</span>
-                  <span className="font-medium">₹{total.toFixed(2)}</span>
+                  <span className="text-muted-foreground">Price</span>
+                  <span className="font-medium">₹{listedPrice.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-muted-foreground">Shipping</span>
                   <span className="font-medium">{shippingPrice === 0 ? 'Free' : `₹${shippingPrice.toFixed(2)}`}</span>
                 </div>
+                {discountPrice > 0 && <div className="flex justify-between text-emerald-700">
+                  <span className="text-muted-foreground">Discount ({discountPercent}%)</span>
+                  <span className="font-medium">-₹{discountPrice.toFixed(2)}</span>
+                </div>}
                 <div className="flex justify-between">
-                  <span className="text-muted-foreground">Estimated Tax</span>
-                  <span className="font-medium">₹{taxPrice.toFixed(2)}</span>
+                  <span className="text-muted-foreground">Delivery</span>
+                  <span className="font-medium">₹{deliveryPrice.toFixed(2)}</span>
                 </div>
               </div>
 
@@ -471,7 +434,7 @@ export default function CheckoutPage() {
                 <span className="font-bold text-base">Total</span>
                 <div className="text-right">
                   <span className="font-black text-2xl tracking-tight">₹{grandTotal.toFixed(2)}</span>
-                  <p className="text-[10px] text-muted-foreground mt-0.5">Includes taxes & duties</p>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">Cash on delivery</p>
                 </div>
               </div>
             </div>

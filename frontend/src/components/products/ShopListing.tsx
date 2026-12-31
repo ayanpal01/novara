@@ -6,7 +6,6 @@ import api from '@/lib/axios';
 
 import ShopHeader from '@/components/shop/ShopHeader';
 import ShopToolbar from '@/components/shop/ShopToolbar';
-import ActiveFilters from '@/components/shop/ActiveFilters';
 import FilterSidebar from '@/components/shop/FilterSidebar';
 import MobileFilterDrawer from '@/components/shop/MobileFilterDrawer';
 import ProductSkeleton from '@/components/shop/ProductSkeleton';
@@ -15,7 +14,6 @@ import ProductCard from '@/components/products/ProductCard';
 import { Button } from '@/components/ui/button';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-// Debounce hook
 function useDebounce<T>(value: T, delay: number): T {
   const [debouncedValue, setDebouncedValue] = useState<T>(value);
   useEffect(() => {
@@ -32,28 +30,38 @@ export default function ShopListing({ initialCategory }: { initialCategory?: str
   const router = useRouter();
   const pathname = usePathname();
 
-  // State
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [totalProducts, setTotalProducts] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  
-  // Filters State
   const [category, setCategory] = useState(searchParams.get('category') || initialCategory || '');
   const [minPrice, setMinPrice] = useState(searchParams.get('minPrice') || '');
   const [maxPrice, setMaxPrice] = useState(searchParams.get('maxPrice') || '');
+  const [selectedSize, setSelectedSize] = useState(searchParams.get('size') || '');
+  const [featuredOnly, setFeaturedOnly] = useState(searchParams.get('featured') === 'true');
+  const [newArrivalOnly, setNewArrivalOnly] = useState(searchParams.get('newArrival') === 'true');
+  const [inStockOnly, setInStockOnly] = useState(searchParams.get('inStock') === 'true');
   const [sort, setSort] = useState(searchParams.get('sort') || '-createdAt');
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
 
-  const debouncedSearch = useDebounce(searchQuery, 500);
-  const debouncedMinPrice = useDebounce(minPrice, 500);
-  const debouncedMaxPrice = useDebounce(maxPrice, 500);
+  // Keep state in sync if URL searchParams change (e.g. Navbar search or Featured link)
+  useEffect(() => {
+    const urlSearch = searchParams.get('search') || '';
+    const urlFeatured = searchParams.get('featured') === 'true';
+    const urlNewArrival = searchParams.get('newArrival') === 'true';
+    const urlCat = searchParams.get('category') || initialCategory || '';
+    setSearchQuery(urlSearch);
+    setFeaturedOnly(urlFeatured);
+    setNewArrivalOnly(urlNewArrival);
+    if (!initialCategory) setCategory(urlCat);
+  }, [searchParams, initialCategory]);
 
-  const hasFilters = !!(category || debouncedMinPrice || debouncedMaxPrice || debouncedSearch);
+  const debouncedSearch = useDebounce(searchQuery, 400);
+  const debouncedMinPrice = useDebounce(minPrice, 400);
+  const debouncedMaxPrice = useDebounce(maxPrice, 400);
 
-  // Fetch logic
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
@@ -61,6 +69,10 @@ export default function ShopListing({ initialCategory }: { initialCategory?: str
       if (category) params.append('category', category);
       if (debouncedMinPrice) params.append('minPrice', debouncedMinPrice);
       if (debouncedMaxPrice) params.append('maxPrice', debouncedMaxPrice);
+      if (selectedSize) params.append('size', selectedSize);
+      if (featuredOnly) params.append('featured', 'true');
+      if (newArrivalOnly) params.append('newArrival', 'true');
+      if (inStockOnly) params.append('inStock', 'true');
       if (sort) params.append('sort', sort);
       if (debouncedSearch) params.append('search', debouncedSearch);
       params.append('page', page.toString());
@@ -75,129 +87,134 @@ export default function ShopListing({ initialCategory }: { initialCategory?: str
     } finally {
       setLoading(false);
     }
-  }, [category, debouncedMinPrice, debouncedMaxPrice, sort, debouncedSearch, page]);
+  }, [category, debouncedMinPrice, debouncedMaxPrice, selectedSize, featuredOnly, newArrivalOnly, inStockOnly, sort, debouncedSearch, page]);
 
   useEffect(() => {
     fetchProducts();
   }, [fetchProducts]);
 
-  // Sync to URL
   useEffect(() => {
     const params = new URLSearchParams();
-    if (category) params.append('category', category);
+    if (category && !initialCategory) params.append('category', category);
     if (debouncedMinPrice) params.append('minPrice', debouncedMinPrice);
     if (debouncedMaxPrice) params.append('maxPrice', debouncedMaxPrice);
-    if (sort) params.append('sort', sort);
+    if (selectedSize) params.append('size', selectedSize);
+    if (featuredOnly) params.append('featured', 'true');
+    if (newArrivalOnly) params.append('newArrival', 'true');
+    if (inStockOnly) params.append('inStock', 'true');
+    if (sort && sort !== '-createdAt') params.append('sort', sort);
     if (debouncedSearch) params.append('search', debouncedSearch);
     if (page > 1) params.append('page', page.toString());
-    
+
     const query = params.toString();
     router.replace(`${pathname}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [category, debouncedMinPrice, debouncedMaxPrice, sort, debouncedSearch, page, pathname, router]);
+  }, [category, initialCategory, debouncedMinPrice, debouncedMaxPrice, selectedSize, featuredOnly, newArrivalOnly, inStockOnly, sort, debouncedSearch, page, pathname, router]);
 
-  // Reset page when filters change
   useEffect(() => {
     setPage(1);
-  }, [category, debouncedMinPrice, debouncedMaxPrice, sort, debouncedSearch]);
+  }, [category, debouncedMinPrice, debouncedMaxPrice, selectedSize, featuredOnly, newArrivalOnly, inStockOnly, sort, debouncedSearch]);
 
   const handleClearAll = () => {
     setCategory('');
     setMinPrice('');
     setMaxPrice('');
+    setSelectedSize('');
+    setFeaturedOnly(false);
+    setNewArrivalOnly(false);
+    setInStockOnly(false);
     setSearchQuery('');
   };
 
   return (
-    <div className="container mx-auto px-4 lg:px-8 max-w-[1600px]">
-      <ShopHeader totalProducts={totalProducts} />
-      
-      <ShopToolbar 
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        category={category}
-        setCategory={setCategory}
-        sort={sort}
-        setSort={setSort}
-        onOpenMobileFilters={() => setIsMobileFilterOpen(true)}
-      />
+    <div className="min-h-screen bg-[#f3f1e8] text-[#193d32]">
+      <div className="mx-auto px-5 sm:px-10 lg:px-16 max-w-360">
+        <ShopHeader totalProducts={totalProducts} category={category} />
 
-      <ActiveFilters 
-        category={category}
-        minPrice={minPrice}
-        maxPrice={maxPrice}
-        searchQuery={searchQuery}
-        onClearCategory={() => setCategory('')}
-        onClearPrice={() => { setMinPrice(''); setMaxPrice(''); }}
-        onClearSearch={() => setSearchQuery('')}
-        onClearAll={handleClearAll}
-      />
-
-      <div className="flex gap-12 items-start pb-24">
-        <FilterSidebar 
-          minPrice={minPrice}
-          maxPrice={maxPrice}
-          setMinPrice={setMinPrice}
-          setMaxPrice={setMaxPrice}
-          onClearFilters={handleClearAll}
-          hasFilters={hasFilters}
-        />
-        
-        <MobileFilterDrawer 
-          isOpen={isMobileFilterOpen}
-          onClose={() => setIsMobileFilterOpen(false)}
-          minPrice={minPrice}
-          maxPrice={maxPrice}
-          setMinPrice={setMinPrice}
-          setMaxPrice={setMaxPrice}
-          onClearFilters={handleClearAll}
-          hasFilters={hasFilters}
+        <ShopToolbar
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          sort={sort}
+          setSort={setSort}
+          onOpenMobileFilters={() => setIsMobileFilterOpen(true)}
         />
 
-        <div className="flex-1 w-full min-w-0">
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
-            {loading ? (
-              Array.from({ length: 8 }).map((_, i) => <ProductSkeleton key={i} />)
-            ) : products.length > 0 ? (
-              products.map((product: any, i: number) => (
-                <ProductCard key={product._id} product={product} index={i} />
-              ))
-            ) : (
-              <div className="col-span-full">
-                <EmptyProducts onClearFilters={handleClearAll} />
+        <div className="flex items-start gap-8 pb-24">
+          <FilterSidebar
+            minPrice={minPrice}
+            maxPrice={maxPrice}
+            setMinPrice={setMinPrice}
+            setMaxPrice={setMaxPrice}
+            selectedSize={selectedSize}
+            setSelectedSize={setSelectedSize}
+            onClearFilters={() => {
+              setMinPrice('');
+              setMaxPrice('');
+              setSelectedSize('');
+            }}
+            hasFilters={Boolean(minPrice || maxPrice || selectedSize)}
+          />
+          <MobileFilterDrawer
+            isOpen={isMobileFilterOpen}
+            onClose={() => setIsMobileFilterOpen(false)}
+            minPrice={minPrice}
+            maxPrice={maxPrice}
+            setMinPrice={setMinPrice}
+            setMaxPrice={setMaxPrice}
+            selectedSize={selectedSize}
+            setSelectedSize={setSelectedSize}
+            onClearFilters={() => {
+              setMinPrice('');
+              setMaxPrice('');
+              setSelectedSize('');
+            }}
+            hasFilters={Boolean(minPrice || maxPrice || selectedSize)}
+          />
+
+          <div className="w-full min-w-0">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6 lg:gap-7">
+              {loading ? (
+                Array.from({ length: 8 }).map((_, i) => <ProductSkeleton key={i} />)
+              ) : products.length > 0 ? (
+                products.map((product: any, i: number) => (
+                  <ProductCard key={product._id} product={product} index={i} />
+                ))
+              ) : (
+                <div className="col-span-full">
+                  <EmptyProducts onClearFilters={handleClearAll} />
+                </div>
+              )}
+            </div>
+
+            {!loading && totalPages > 1 && (
+              <div className="flex justify-center items-center gap-4 mt-16">
+                <Button
+                  variant="outline"
+                  disabled={page === 1}
+                  onClick={() => {
+                    setPage((p) => Math.max(1, p - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="rounded-none border-[#173c31]/25 w-32 uppercase tracking-widest text-xs font-semibold"
+                >
+                  <ChevronLeft size={16} className="mr-1.5" /> Previous
+                </Button>
+                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#52715d] w-20 text-center">
+                  {page} / {totalPages}
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={page === totalPages}
+                  onClick={() => {
+                    setPage((p) => Math.min(totalPages, p + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="rounded-none border-[#173c31]/25 w-32 uppercase tracking-widest text-xs font-semibold"
+                >
+                  Next <ChevronRight size={16} className="ml-1.5" />
+                </Button>
               </div>
             )}
           </div>
-
-          {/* Pagination */}
-          {!loading && totalPages > 1 && (
-            <div className="flex justify-center items-center gap-4 mt-20">
-              <Button 
-                variant="outline" 
-                disabled={page === 1}
-                onClick={() => {
-                  setPage(p => Math.max(1, p - 1));
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="w-32 uppercase tracking-widest text-xs font-bold"
-              >
-                <ChevronLeft size={16} className="mr-2" /> Previous
-              </Button>
-              <span className="text-sm font-medium text-muted-foreground w-20 text-center">
-                {page} / {totalPages}
-              </span>
-              <Button 
-                variant="outline" 
-                disabled={page === totalPages}
-                onClick={() => {
-                  setPage(p => Math.min(totalPages, p + 1));
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                className="w-32 uppercase tracking-widest text-xs font-bold"
-              >
-                Next <ChevronRight size={16} className="ml-2" />
-              </Button>
-            </div>
-          )}
         </div>
       </div>
     </div>

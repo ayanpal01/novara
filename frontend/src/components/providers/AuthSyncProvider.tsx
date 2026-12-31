@@ -1,33 +1,46 @@
 'use client';
 
-import { useUser } from '@/contexts/AuthContext';
+import { useAuth, useUser } from '@/contexts/AuthContext';
 import { useEffect, useRef } from 'react';
 import api from '@/lib/axios';
 
 export default function AuthSyncProvider({ children }: { children: React.ReactNode }) {
+  const { getToken, refreshDbUser } = useAuth();
   const { user, isLoaded, isSignedIn } = useUser();
-  const syncedRef = useRef(false);
+  const lastSyncedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (isLoaded && isSignedIn && user && !syncedRef.current) {
-      // Sync user with our backend
-      const syncUser = async () => {
-        try {
-          await api.post('/auth/sync', {
-            firebaseUid: user.id,
-            email: user.primaryEmailAddress?.emailAddress,
-            name: user.fullName,
-            avatar: user.imageUrl,
-          });
-          syncedRef.current = true;
-        } catch (error) {
-          console.error('Failed to sync user with backend:', error);
-        }
-      };
+    if (!isLoaded) return;
 
-      syncUser();
+    if (!isSignedIn || !user) {
+      lastSyncedUidRef.current = null;
+      return;
     }
-  }, [isLoaded, isSignedIn, user]);
+
+    if (lastSyncedUidRef.current === user.id) return;
+    lastSyncedUidRef.current = user.id;
+
+    const syncUser = async () => {
+      try {
+        const token = await getToken();
+        if (!token) return;
+        await api.post(
+          '/auth/sync',
+          {
+            name: user.fullName || '',
+            avatar: user.imageUrl || '',
+          },
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        await refreshDbUser();
+      } catch (error) {
+        lastSyncedUidRef.current = null;
+        console.error('Failed to sync user with backend:', error);
+      }
+    };
+
+    syncUser();
+  }, [isLoaded, isSignedIn, user, getToken, refreshDbUser]);
 
   return <>{children}</>;
 }

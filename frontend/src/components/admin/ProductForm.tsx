@@ -34,6 +34,7 @@ interface ProductOption {
 
 interface ProductVariant {
   attributes: Record<string, string>;
+  images: string[];
   sku: string;
   barcode: string;
   price: number | '';
@@ -196,6 +197,7 @@ export default function ProductForm({ initialData, isEdit }: ProductFormProps) {
       // Create new variant
       return {
         attributes: combo,
+        images: [],
         sku: '',
         barcode: '',
         price: '',
@@ -386,7 +388,7 @@ export default function ProductForm({ initialData, isEdit }: ProductFormProps) {
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Brand</label>
-                  <Input value={brand} onChange={e => setBrand(e.target.value)} placeholder="e.g., Novara" />
+                  <Input value={brand} onChange={e => setBrand(e.target.value)} placeholder="e.g., Ayan Bastralaya" />
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-1">Gender</label>
@@ -494,6 +496,7 @@ export default function ProductForm({ initialData, isEdit }: ProductFormProps) {
                         <th className="px-4 py-3">SKU</th>
                         <th className="px-4 py-3">Price (₹)</th>
                         <th className="px-4 py-3">Stock</th>
+                        <th className="px-4 py-3">Variant image</th>
                         <th className="px-4 py-3">Active</th>
                         <th className="px-4 py-3"></th>
                       </tr>
@@ -512,6 +515,13 @@ export default function ProductForm({ initialData, isEdit }: ProductFormProps) {
                             </td>
                             <td className="px-4 py-3">
                               <Input className="w-20 h-8 text-xs" type="number" min="0" value={variant.inventory.quantity} onChange={e => updateVariant(vIdx, 'inventory.quantity', Number(e.target.value))} />
+                            </td>
+                            <td className="px-4 py-3">
+                              <select className="h-8 max-w-40 rounded-md border bg-background px-2 text-xs" value={variant.images?.[0] || ''} onChange={e => updateVariant(vIdx, 'images', e.target.value ? [e.target.value] : [])}>
+                                <option value="">Use product image</option>
+                                {existingImages.map((image, imageIndex) => <option key={image} value={image}>Uploaded image {imageIndex + 1}</option>)}
+                                {newImages.map((file, imageIndex) => <option key={`${file.name}-${imageIndex}`} value={`__new_upload_${imageIndex}__`}>New upload {imageIndex + 1}</option>)}
+                              </select>
                             </td>
                             <td className="px-4 py-3">
                               <input type="checkbox" checked={variant.isActive} onChange={e => updateVariant(vIdx, 'isActive', e.target.checked)} className="rounded" />
@@ -536,6 +546,7 @@ export default function ProductForm({ initialData, isEdit }: ProductFormProps) {
           {/* Images */}
           <div className="bg-background p-6 rounded-xl border shadow-sm space-y-6">
             <h2 className="text-lg font-semibold border-b pb-3">Product Images (Max 5)</h2>
+            <p className="text-sm text-muted-foreground">For the hanging showroom, upload clean transparent PNG or WebP garment cutouts. Photos with a background will keep that background.</p>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
               {existingImages.map((url, idx) => (
                 <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border bg-muted group">
