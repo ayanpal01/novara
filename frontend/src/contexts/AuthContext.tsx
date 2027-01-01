@@ -56,8 +56,13 @@ const AuthContext = createContext<AuthContextType>({
   isLoaded: false,
 });
 
-export function formatFirebaseAuthError(error: any): string {
-  const code = error?.code || '';
+export function formatFirebaseAuthError(error: unknown): string {
+  const authError = error as {
+    code?: string;
+    message?: string;
+    response?: { data?: { message?: string } };
+  } | null;
+  const code = authError?.code || '';
   switch (code) {
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
@@ -71,13 +76,15 @@ export function formatFirebaseAuthError(error: any): string {
       return 'Please enter a valid email address.';
     case 'auth/too-many-requests':
       return 'Too many attempts. Please wait a few minutes and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This site is not authorized for Firebase sign-in. In Firebase Console, open Authentication > Settings > Authorized domains and add ayanbastralaya.vercel.app.';
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
       return 'Sign-in popup was closed before completing.';
     case 'auth/network-request-failed':
       return 'Network error. Please check your internet connection.';
     default:
-      return error?.response?.data?.message || error?.message || 'Authentication failed. Please try again.';
+      return authError?.response?.data?.message || authError?.message || 'Authentication failed. Please try again.';
   }
 }
 
